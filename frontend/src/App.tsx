@@ -14,6 +14,11 @@ import {
   AuthPage,
   type AuthRoute,
 } from './components/AuthPages';
+import {
+  PWAExperienceProvider,
+  PWAInstallButton,
+  PWAExperienceNotifications,
+} from './components/PWAExperience';
 
 type Filters = {
   search: string;
@@ -97,12 +102,14 @@ function Header() {
           <a href="/#for-agents" onClick={() => setMenuOpen(false)}>For agents</a>
           <div className="mobile-nav-actions">
             <ThemeToggle />
+            <PWAInstallButton className="button button-outline pwa-mobile-install" />
             <a className="button button-outline" href="/login">Sign in</a>
             <a className="button button-primary" href="/register">Get started</a>
           </div>
         </nav>
         <div className="header-actions">
           <ThemeToggle />
+          <PWAInstallButton className="button button-outline pwa-header-install" />
           <a className="sign-in-link" href="/login">Sign in</a>
           <a className="button button-primary header-cta" href="/register">Get started</a>
         </div>
@@ -600,9 +607,12 @@ function AppContent() {
 
 function App() {
   return (
-    <ThemeProvider>
-      <AppContent />
-    </ThemeProvider>
+    <PWAExperienceProvider>
+      <ThemeProvider>
+        <AppContent />
+        <PWAExperienceNotifications />
+      </ThemeProvider>
+    </PWAExperienceProvider>
   );
 }
 

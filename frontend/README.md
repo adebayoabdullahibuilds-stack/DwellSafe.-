@@ -42,3 +42,18 @@ Do not treat a client-selected role or registration as verification. Do not requ
 npm install
 npm run dev
 ```
+
+## PWA foundation
+
+Production builds generate `manifest.webmanifest`, PWA icons, `sw.js`, and Workbox precache assets. The service worker registration is prompt-based: users are asked before an available update reloads the app. Development does not register or generate the PWA worker.
+
+Phase 1 precaches static application assets only. It does not cache API responses, authentication, demo account data, private dashboards, payments, or verification documents.
+
+## Phase 2 PWA experience
+
+- Supported Chromium browsers show an `Install DwellSafe` action when the native install prompt is available.
+- iPhone and iPad users receive Safari Home Screen installation guidance. Dismissal is remembered.
+- Installed standalone applications hide unnecessary install actions.
+- Service worker updates appear as an explicit notification with Update now and Later controls.
+- The interface shows offline and connection recovery status. This indicates browser connectivity only, not backend availability.
+- PWA notifications and the iOS bottom sheet support mobile safe-area insets and reduced-motion preferences.

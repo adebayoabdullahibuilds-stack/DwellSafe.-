@@ -6,6 +6,21 @@ DwellSafe is an early-stage housing marketplace prototype focused on helping peo
 
 ## Implemented
 
+### PWA foundation
+
+- Vite PWA manifest and generated service worker foundation are implemented for the frontend.
+- The app uses the existing DwellSafe brand mark for 192 px, 512 px, and 512 px maskable icons.
+- Production assets are precached and nested route navigation uses the existing SPA fallback.
+- Updates are detected with a prompt; users decide whether to reload an updated app.
+
+### PWA installation experience
+
+- A shared PWA experience provider exposes install, update, and connection-status state.
+- Chromium installation uses the native `beforeinstallprompt` action and app-installed detection.
+- iPhone and iPad users receive a Safari Add to Home Screen guide that can be dismissed.
+- Service worker updates appear in an explicit notification with Update Now and Later actions.
+- Offline and connection recovery indicators use browser network events without claiming backend availability.
+
 ### Public marketplace
 
 - Responsive landing page with navigation, search entry points, featured homes, and product information.
