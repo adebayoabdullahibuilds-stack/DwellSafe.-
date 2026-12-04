@@ -38,11 +38,11 @@ WhatsApp share links contain the listing title, location, yearly rent, bedroom/b
 
 ## PWA status
 
-The frontend currently has no web app manifest or service worker; it is not configured as an installable/offline PWA. The theme-color metadata now uses DwellSafe green (`#165f45`). This change preserves the current Vite/React routing and does not add a PWA plugin or imply offline support.
+The Vite PWA plugin generates the web app manifest, icons, and a prompt-registered service worker for production builds. Static app-shell assets are precached; API responses and browser-only demo records are not. Install prompts are browser-dependent, and offline status does not imply backend availability. The theme color is DwellSafe green (`#165f45`). See the PWA implementation notes below for scope and behavior.
 
 ## Production migration notes
 
-Replace localStorage approvals with server-owned listing/verification records and an authenticated, authorized landlord review API. Keep immutable review events (including rejection/revocation reasons and actor IDs), enforce property ownership server-side, validate and persist image assets through controlled storage, and never treat a demo reference as a verification credential. Serve crawlable Open Graph metadata from the canonical property route and configure PWA manifest/service-worker behavior separately if installation or offline support is required.
+Replace localStorage approvals with server-owned listing/verification records and an authenticated, authorized landlord review API. Keep immutable review events (including rejection/revocation reasons and actor IDs), enforce property ownership server-side, validate and persist image assets through controlled storage, and never treat a demo reference as a verification credential. Serve crawlable Open Graph metadata from the canonical property route. Review PWA manifest and service-worker caching rules separately when introducing private server-backed data.
 
 ## Demo account and data status
 
@@ -68,3 +68,18 @@ Do not treat a client-selected role or registration as verification. Do not requ
 npm install
 npm run dev
 ```
+
+## PWA foundation
+
+Production builds generate `manifest.webmanifest`, PWA icons, `sw.js`, and Workbox precache assets. The service worker registration is prompt-based: users are asked before an available update reloads the app. Development does not register or generate the PWA worker.
+
+Phase 1 precaches static application assets only. It does not cache API responses, authentication, demo account data, private dashboards, payments, or verification documents.
+
+## Phase 2 PWA experience
+
+- Supported Chromium browsers show an `Install DwellSafe` action when the native install prompt is available.
+- iPhone and iPad users receive Safari Home Screen installation guidance. Dismissal is remembered.
+- Installed standalone applications hide unnecessary install actions.
+- Service worker updates appear as an explicit notification with Update now and Later controls.
+- The interface shows offline and connection recovery status. This indicates browser connectivity only, not backend availability.
+- PWA notifications and the iOS bottom sheet support mobile safe-area insets and reduced-motion preferences.

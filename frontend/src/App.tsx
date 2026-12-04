@@ -24,6 +24,11 @@ import {
   PropertyMetadata,
 } from './components/PropertyPresentation';
 import { motionConfig, useMotionReveal, useScrollProgress } from './motion';
+import {
+  PWAExperienceProvider,
+  PWAInstallButton,
+  PWAExperienceNotifications,
+} from './components/PWAExperience';
 
 type MotionRootStyle = React.CSSProperties & {
   '--motion-duration-fast': string;
@@ -38,7 +43,6 @@ const motionRootStyle: MotionRootStyle = {
   '--motion-duration-route': `${motionConfig.durations.route}ms`,
   '--motion-easing-standard': motionConfig.easings.standard,
 };
-
 type Filters = {
   search: string;
   state: string;
@@ -151,12 +155,14 @@ function Header() {
           <a href="/#for-agents" onClick={() => setMenuOpen(false)}>For agents</a>
           <div className="mobile-nav-actions">
             <ThemeToggle />
+            <PWAInstallButton className="button button-outline pwa-mobile-install" />
             <a className="button button-outline" href="/login">Sign in</a>
             <a className="button button-primary" href="/register">Get started</a>
           </div>
         </nav>
         <div className="header-actions">
           <ThemeToggle />
+          <PWAInstallButton className="button button-outline pwa-header-install" />
           <a className="sign-in-link" href="/login">Sign in</a>
           <a className="button button-primary header-cta" href="/register">Get started</a>
         </div>
@@ -240,22 +246,27 @@ function PropertyActions({
     ? `https://wa.me/${agentNumber}?text=${encodeURIComponent(`Hi, I'm enquiring about ${listing.title}: ${listingUrl}`)}`
     : null;
   const groupUrl = import.meta.env.VITE_DWELLSAFE_WHATSAPP_GROUP_URL?.trim();
-  const validGroupUrl = groupUrl?.startsWith('https://chat.whatsapp.com/') ? groupUrl : null;
+  const validGroupUrl = groupUrl && /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9_-]+$/.test(groupUrl) ? groupUrl : null;
 
   return (
-    <div className="property-contact-actions">
-      <a className="button button-outline" href={shareUrl} target="_blank" rel="noopener noreferrer">
-        Share on WhatsApp
-      </a>
-      {inquiryUrl ? (
-        <a className="button button-primary" href={inquiryUrl} target="_blank" rel="noopener noreferrer">
-          Ask agent on WhatsApp
+    <div className="property-contact-actions-wrap">
+      <div className="property-contact-actions">
+        <a className="button button-outline" href={shareUrl} target="_blank" rel="noopener noreferrer">
+          Share on WhatsApp
         </a>
-      ) : validGroupUrl ? (
-        <a className="button button-primary" href={validGroupUrl} target="_blank" rel="noopener noreferrer">
-          WhatsApp inquiry group
-        </a>
-      ) : null}
+        {inquiryUrl ? (
+          <a className="button button-primary" href={inquiryUrl} target="_blank" rel="noopener noreferrer">
+            Contact agent on WhatsApp
+          </a>
+        ) : validGroupUrl ? (
+          <a className="button button-primary" href={validGroupUrl} target="_blank" rel="noopener noreferrer">
+            WhatsApp inquiry group
+          </a>
+        ) : null}
+      </div>
+      <p className="property-anti-scam-notice">
+        <span aria-hidden="true">🛡️</span> <strong>Anti-Scam Notice:</strong> Never transfer inspection fees or deposits off-platform. Inspect in person before making any commitments.
+      </p>
     </div>
   );
 }
@@ -747,14 +758,14 @@ function AppContent() {
 
 function App() {
   return (
-    <ThemeProvider>
-      <div
-        className="motion-root"
-        style={motionRootStyle}
-      >
-        <AppContent />
-      </div>
-    </ThemeProvider>
+    <PWAExperienceProvider>
+      <ThemeProvider>
+        <div className="motion-root" style={motionRootStyle}>
+          <AppContent />
+        </div>
+        <PWAExperienceNotifications />
+      </ThemeProvider>
+    </PWAExperienceProvider>
   );
 }
 
