@@ -15,6 +15,7 @@ function GalleryStage({
   onSelect,
   onTouchStart,
   onTouchEnd,
+  animationDirection,
   imageTransitionName,
   fullscreen = false,
 }: {
@@ -26,6 +27,7 @@ function GalleryStage({
   onSelect: (index: number) => void;
   onTouchStart: (event: TouchEvent<HTMLDivElement>) => void;
   onTouchEnd: (event: TouchEvent<HTMLDivElement>) => void;
+  animationDirection: 'next' | 'previous' | null;
   imageTransitionName?: string;
   fullscreen?: boolean;
 }) {
@@ -42,9 +44,11 @@ function GalleryStage({
     >
       {image && !unavailable
         ? <img
+          key={`${activeIndex}-${image.src}`}
           src={image.src}
           alt={image.alt}
           onError={() => setUnavailable(true)}
+          className={animationDirection ? `gallery-image-slide-${animationDirection}` : undefined}
           style={imageTransitionName ? { viewTransitionName: imageTransitionName } : undefined}
         />
         : <div className="property-gallery-fallback" role="img" aria-label={`${title}: image unavailable`}>
@@ -84,13 +88,29 @@ function GalleryStage({
 export function PropertyGallery({ listing }: { listing: PropertyListing }) {
   const images = listing.images.length ? listing.images : [];
   const [activeIndex, setActiveIndex] = useState(0);
+  const [animationDirection, setAnimationDirection] = useState<'next' | 'previous' | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const touchStart = useRef<number | null>(null);
 
-  useEffect(() => setActiveIndex(0), [listing.id]);
+  useEffect(() => {
+    setActiveIndex(0);
+    setAnimationDirection(null);
+  }, [listing.id]);
 
-  const previous = () => setActiveIndex((index) => (index - 1 + images.length) % images.length);
-  const next = () => setActiveIndex((index) => (index + 1) % images.length);
+  const previous = () => {
+    setAnimationDirection('previous');
+    setActiveIndex((index) => (index - 1 + images.length) % images.length);
+  };
+  const next = () => {
+    setAnimationDirection('next');
+    setActiveIndex((index) => (index + 1) % images.length);
+  };
+  const selectImage = (index: number) => {
+    if (index === activeIndex) return;
+    const forwardDistance = (index - activeIndex + images.length) % images.length;
+    setAnimationDirection(forwardDistance <= images.length / 2 ? 'next' : 'previous');
+    setActiveIndex(index);
+  };
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
     touchStart.current = event.changedTouches[0]?.clientX ?? null;
   };
@@ -116,9 +136,10 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
         title={listing.title}
         onPrevious={previous}
         onNext={next}
-        onSelect={setActiveIndex}
+        onSelect={selectImage}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
+        animationDirection={animationDirection}
         imageTransitionName={`property-image-${listing.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
       />
       <div className="gallery-controls">
@@ -136,7 +157,7 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
               className={index === activeIndex ? 'is-active' : ''}
               aria-label={`Show property image ${index + 1}`}
               aria-current={index === activeIndex ? 'true' : undefined}
-              onClick={() => setActiveIndex(index)}
+              onClick={() => selectImage(index)}
             >
               <img src={image.src} alt="" loading="lazy" />
             </button>
@@ -158,9 +179,10 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
           title={listing.title}
           onPrevious={previous}
           onNext={next}
-          onSelect={setActiveIndex}
+          onSelect={selectImage}
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
+          animationDirection={animationDirection}
           fullscreen
         />
       </dialog>
