@@ -14,12 +14,15 @@ import {
   respondToDemoRequest,
   signOutDemoAccount,
   submitDemoIdentity,
+  updateDemoApartmentImages,
   type DemoAccount,
   type DemoIdentityDocumentType,
   type DemoListingVerification,
   type DemoState,
 } from '../data/demoStore';
-import { fallbackPropertyImages } from '../data/listings';
+import { fallbackPropertyImages, type PropertyImage } from '../data/listings';
+import { PropertyImageManager } from './PropertyImageManager';
+import { DemoImage } from './DemoImage';
 
 function formatRent(amount: number) {
   return new Intl.NumberFormat('en-NG', {
@@ -32,7 +35,7 @@ function formatRent(amount: number) {
 function DemoDashboardNotice() {
   return (
     <div className="form-alert form-alert-warning" role="note">
-      Demo only: this information is saved in this browser, is not backed up, and is not protected by secure authentication. Never select real identity documents or enter real personal or property data.
+      Demo only: information and uploaded photos are saved in this browser, are not backed up or shared with other devices, and are not protected by secure authentication. Never select real identity documents or enter real personal or property data.
     </div>
   );
 }
@@ -116,9 +119,20 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
   const [data, setData] = useState<DemoState>(() => readDemoState());
   const [message, setMessage] = useState('');
   const [verificationReasons, setVerificationReasons] = useState<Record<string, string>>({});
+  const [draftImages, setDraftImages] = useState<PropertyImage[]>([]);
+  const [photoEditorPropertyId, setPhotoEditorPropertyId] = useState<string | null>(null);
   const account = activeDemoAccount(data);
 
   const refresh = () => setData(readDemoState());
+  const handleUpdatePropertyImages = (propertyId: string, images: PropertyImage[]) => {
+    try {
+      updateDemoApartmentImages(account?.id ?? '', propertyId, images);
+      setMessage('Property photos updated.');
+      refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not update the property photos.');
+    }
+  };
   const handleIdentityResult = (result: string, submitted = false) => {
     setMessage(result);
     if (submitted) refresh();
@@ -169,10 +183,6 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
       }
       const values = new FormData(form);
       try {
-        const imageUrls = String(values.get('images') ?? '')
-          .split(/[\n,]+/)
-          .map((image) => image.trim())
-          .filter(Boolean);
         addDemoApartment({
           landlordId: account.id,
           agentId: String(values.get('agentId') ?? '') || null,
@@ -185,8 +195,9 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
           bedrooms: Number(values.get('bedrooms')),
           bathrooms: Number(values.get('bathrooms')),
           description: String(values.get('description') ?? '').trim(),
-          images: imageUrls.length ? imageUrls : undefined,
+          images: draftImages,
         });
+        setDraftImages([]);
         form.reset();
         setMessage('Demo apartment added to your portfolio.');
         refresh();
@@ -268,9 +279,9 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                   const apartment = apartments.find((place) => place.id === verification.propertyId);
                   if (!apartment) return null;
                   const assignedAgent = data.accounts.find((person) => person.id === apartment.agentId && person.role === 'agent');
-                  const images = apartment.images?.length
+                  const images = apartment.images
                     ? apartment.images
-                    : fallbackPropertyImages(apartment.id, apartment.title).map((image) => image.src);
+                    : fallbackPropertyImages(apartment.id, apartment.title);
                   const statement = assignedAgent
                     ? LANDLORD_CONFIRMATION_STATEMENT
                     : 'I confirm that I am the landlord or authorised representative responsible for this property. No agent is currently assigned to this listing. I confirm that the information and images supplied accurately represent the property to the best of my knowledge.';
@@ -287,7 +298,7 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                       </div>
                       <div className="review-listing-images" aria-label="Submitted sample property images">
                         {images.map((image, index) => (
-                          <img key={`${image}-${index}`} src={image} alt={`${apartment.title} sample view ${index + 1}`} loading="lazy" />
+                          <DemoImage key={`${typeof image === 'string' ? image : image.src}-${index}`} src={typeof image === 'string' ? image : image.thumbSrc ?? image.src} alt={typeof image === 'string' ? `${apartment.title} sample view ${index + 1}` : image.alt} loading="lazy" />
                         ))}
                       </div>
                       <p className="review-agent"><strong>Assigned agent:</strong> {assignedAgent
@@ -370,6 +381,21 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                         <strong>{occupant ? 'Occupied · 1 tenant' : 'Vacant · 0 tenants'}</strong>
                         {occupant && <span>{occupant.name} · {occupant.email}</span>}
                       </div>
+                      <button
+                        type="button"
+                        className="button button-outline photo-manager-toggle"
+                        onClick={() => setPhotoEditorPropertyId(photoEditorPropertyId === apartment.id ? null : apartment.id)}
+                      >
+                        {photoEditorPropertyId === apartment.id ? 'Close photo manager' : `Manage photos (${apartment.images?.length ?? 0})`}
+                      </button>
+                      {photoEditorPropertyId === apartment.id && (
+                        <PropertyImageManager
+                          images={apartment.images?.every((image) => typeof image !== 'string')
+                            ? apartment.images as PropertyImage[]
+                            : []}
+                          onChange={(images) => handleUpdatePropertyImages(apartment.id, images)}
+                        />
+                      )}
                     </article>
                   );
                 })}
@@ -414,7 +440,9 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
               <label>Bedrooms<input name="bedrooms" type="number" min="0" max="20" required /></label>
               <label>Bathrooms<input name="bathrooms" type="number" min="1" max="20" required /></label>
               <label className="dashboard-form-wide">Description<textarea name="description" rows={3} required minLength={10} /></label>
-              <label className="dashboard-form-wide">Sample property image URLs (one HTTPS URL per line)<textarea name="images" rows={3} placeholder="Leave blank to use sample images" /></label>
+              <div className="dashboard-form-wide">
+                <PropertyImageManager images={draftImages} onChange={setDraftImages} />
+              </div>
               <button className="button button-primary" type="submit">Add demo apartment</button>
             </form>
           </section>
@@ -556,6 +584,21 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                       const tenant = data.accounts.find((person) => person.id === request.tenantId);
                       return `${tenant?.name ?? 'Tenant'} (${request.status})`;
                     }).join(' · ') : 'No requests yet'}</span></div>
+                    <button
+                      type="button"
+                      className="button button-outline photo-manager-toggle"
+                      onClick={() => setPhotoEditorPropertyId(photoEditorPropertyId === apartment.id ? null : apartment.id)}
+                    >
+                      {photoEditorPropertyId === apartment.id ? 'Close photo manager' : `Manage photos (${apartment.images?.length ?? 0})`}
+                    </button>
+                    {photoEditorPropertyId === apartment.id && (
+                      <PropertyImageManager
+                        images={apartment.images?.every((image) => typeof image !== 'string')
+                          ? apartment.images as PropertyImage[]
+                          : []}
+                        onChange={(images) => handleUpdatePropertyImages(apartment.id, images)}
+                      />
+                    )}
                   </article>
                 );
               })}

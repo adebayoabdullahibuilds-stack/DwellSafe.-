@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import type { DemoAccount, DemoListingVerification } from '../data/demoStore';
-import type { PropertyImage, PropertyListing } from '../data/listings';
+import { propertyRoomTypes, type PropertyImage, type PropertyListing, type PropertyRoomType } from '../data/listings';
+import { DemoImage } from './DemoImage';
+import { filterPropertyImages } from './propertyGalleryLogic';
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
@@ -43,11 +45,12 @@ function GalleryStage({
       onTouchEnd={onTouchEnd}
     >
       {image && !unavailable
-        ? <img
+        ? <DemoImage
           key={`${activeIndex}-${image.src}`}
-          src={image.src}
-          alt={image.alt}
+          src={fullscreen ? image.src : image.thumbSrc ?? image.src}
+          alt={image.label || image.alt}
           onError={() => setUnavailable(true)}
+          loading={fullscreen ? 'eager' : 'eager'}
           className={animationDirection ? `gallery-image-slide-${animationDirection}` : undefined}
           style={imageTransitionName ? { viewTransitionName: imageTransitionName } : undefined}
         />
@@ -55,6 +58,8 @@ function GalleryStage({
           <span aria-hidden="true">⌂</span>
           <p>Property image unavailable</p>
         </div>}
+      {image?.verified && <span className="verified-photo-marker">✓ Verified photo</span>}
+      {image && <span className="gallery-caption">{image.label || propertyRoomTypes.find((room) => room.value === image.roomType)?.label || 'Property photo'}</span>}
       {images.length > 1 && (
         <>
           <button className="gallery-arrow gallery-previous" type="button" onClick={onPrevious} aria-label="Previous property image">‹</button>
@@ -76,7 +81,8 @@ function GalleryStage({
               aria-current={index === activeIndex ? 'true' : undefined}
               onClick={() => onSelect(index)}
             >
-              <img src={thumbnail.src} alt="" />
+              <DemoImage src={thumbnail.thumbSrc ?? thumbnail.src} alt="" loading="lazy" />
+              {thumbnail.verified && <span className="verified-thumbnail-marker" aria-hidden="true">✓</span>}
             </button>
           ))}
         </nav>
@@ -86,29 +92,36 @@ function GalleryStage({
 }
 
 export function PropertyGallery({ listing }: { listing: PropertyListing }) {
-  const images = listing.images.length ? listing.images : [];
+  const images = [...listing.images].sort((left, right) => Number(right.isCover) - Number(left.isCover) || left.position - right.position);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [roomFilter, setRoomFilter] = useState<PropertyRoomType | 'all'>('all');
   const [animationDirection, setAnimationDirection] = useState<'next' | 'previous' | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const showAllButtonRef = useRef<HTMLButtonElement>(null);
   const touchStart = useRef<number | null>(null);
+  const visibleImages = filterPropertyImages(images, roomFilter);
+  const activeImageIndex = Math.min(activeIndex, Math.max(visibleImages.length - 1, 0));
 
   useEffect(() => {
     setActiveIndex(0);
+    setRoomFilter('all');
     setAnimationDirection(null);
   }, [listing.id]);
 
   const previous = () => {
+    if (!visibleImages.length) return;
     setAnimationDirection('previous');
-    setActiveIndex((index) => (index - 1 + images.length) % images.length);
+    setActiveIndex((index) => (index - 1 + visibleImages.length) % visibleImages.length);
   };
   const next = () => {
+    if (!visibleImages.length) return;
     setAnimationDirection('next');
-    setActiveIndex((index) => (index + 1) % images.length);
+    setActiveIndex((index) => (index + 1) % visibleImages.length);
   };
   const selectImage = (index: number) => {
     if (index === activeIndex) return;
-    const forwardDistance = (index - activeIndex + images.length) % images.length;
-    setAnimationDirection(forwardDistance <= images.length / 2 ? 'next' : 'previous');
+    const forwardDistance = (index - activeIndex + visibleImages.length) % visibleImages.length;
+    setAnimationDirection(forwardDistance <= visibleImages.length / 2 ? 'next' : 'previous');
     setActiveIndex(index);
   };
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => {
@@ -127,12 +140,49 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
   };
+  const handleDialogKeyDown = (event: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      previous();
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      next();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      dialogRef.current?.close();
+    } else if (event.key === 'Tab') {
+      const dialog = dialogRef.current;
+      const focusable = dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])');
+      if (!focusable?.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  };
+  const availableRoomTypes = [...new Set(images.map((image) => image.roomType))];
+  const selectRoom = (roomType: PropertyRoomType | 'all') => {
+    setRoomFilter(roomType);
+    setActiveIndex(0);
+  };
+  const closeDialog = () => {
+    dialogRef.current?.close();
+    showAllButtonRef.current?.focus();
+  };
 
   return (
     <section className="property-gallery" aria-label={`${listing.title} photo gallery`}>
       <GalleryStage
-        images={images}
-        activeIndex={activeIndex}
+        images={visibleImages}
+        activeIndex={activeImageIndex}
         title={listing.title}
         onPrevious={previous}
         onNext={next}
@@ -143,39 +193,50 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
         imageTransitionName={`property-image-${listing.id.replace(/[^a-zA-Z0-9_-]/g, '-')}`}
       />
       <div className="gallery-controls">
-        <p>Sample property images</p>
-        <button type="button" className="gallery-fullscreen-button" onClick={openFullscreen} disabled={!images.length}>
-          View fullscreen
+        <p>{images.length ? `${images.length} ${images.length === 1 ? 'photo' : 'photos'}` : 'No property photos'}</p>
+        <button ref={showAllButtonRef} type="button" className="gallery-fullscreen-button" onClick={openFullscreen} disabled={!images.length}>
+          Show all photos
         </button>
       </div>
-      {images.length > 1 && (
-        <nav className="property-gallery-thumbnails" aria-label="Choose property image">
-          {images.map((image, index) => (
-            <button
-              type="button"
-              key={`${image.src}-${index}`}
-              className={index === activeIndex ? 'is-active' : ''}
-              aria-label={`Show property image ${index + 1}`}
-              aria-current={index === activeIndex ? 'true' : undefined}
-              onClick={() => selectImage(index)}
-            >
-              <img src={image.src} alt="" loading="lazy" />
+      {images.length > 0 && (
+        <nav className="property-gallery-filters" aria-label="Filter property photos by room">
+          <button type="button" className={roomFilter === 'all' ? 'is-active' : ''} aria-pressed={roomFilter === 'all'} onClick={() => selectRoom('all')}>All photos</button>
+          {availableRoomTypes.map((roomType) => (
+            <button type="button" key={roomType} className={roomFilter === roomType ? 'is-active' : ''} aria-pressed={roomFilter === roomType} onClick={() => selectRoom(roomType)}>
+              {propertyRoomTypes.find((room) => room.value === roomType)?.label ?? 'Other'}
             </button>
           ))}
         </nav>
       )}
-      <dialog className="property-gallery-dialog" ref={dialogRef} aria-label={`${listing.title} fullscreen gallery`}>
+      {visibleImages.length > 1 && (
+        <nav className="property-gallery-thumbnails" aria-label="Choose property image">
+          {visibleImages.map((image, index) => (
+            <button
+              type="button"
+              key={image.id ?? `${image.src}-${index}`}
+              className={index === activeIndex ? 'is-active' : ''}
+              aria-label={`Show ${image.label || propertyRoomTypes.find((room) => room.value === image.roomType)?.label || 'property'} photo ${index + 1}${image.verified ? ', verified photo' : ''}`}
+              aria-current={index === activeIndex ? 'true' : undefined}
+              onClick={() => selectImage(index)}
+            >
+              <DemoImage src={image.thumbSrc ?? image.src} alt="" loading="lazy" />
+              {image.verified && <span className="verified-thumbnail-marker" aria-hidden="true">✓</span>}
+            </button>
+          ))}
+        </nav>
+      )}
+      <dialog className="property-gallery-dialog" ref={dialogRef} aria-label={`${listing.title} fullscreen gallery`} onKeyDown={handleDialogKeyDown} onClose={() => showAllButtonRef.current?.focus()}>
         <button
           type="button"
           className="gallery-dialog-close"
           aria-label="Close fullscreen gallery"
-          onClick={() => dialogRef.current?.close()}
+          onClick={closeDialog}
         >
           Close
         </button>
         <GalleryStage
-          images={images}
-          activeIndex={activeIndex}
+          images={visibleImages}
+          activeIndex={activeImageIndex}
           title={listing.title}
           onPrevious={previous}
           onNext={next}

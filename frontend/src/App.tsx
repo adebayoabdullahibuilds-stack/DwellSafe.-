@@ -11,6 +11,7 @@ import {
   type DemoState,
 } from './data/demoStore';
 import { DashboardPage } from './components/Dashboard';
+import { DemoImage } from './components/DemoImage';
 import { BrandLink } from './components/Brand';
 import { ThemeProvider, ThemeToggle } from './components/Theme';
 import {
@@ -280,6 +281,7 @@ function PropertyCard({ listing, action, agent, verification, motionDelay = 0 }:
 }) {
   const cardRef = useRef<HTMLElement>(null);
   useMotionReveal(cardRef, motionDelay);
+  const coverImage = listing.images.find((image) => image.isCover) ?? listing.images[0];
 
   return (
     <article
@@ -287,16 +289,19 @@ function PropertyCard({ listing, action, agent, verification, motionDelay = 0 }:
       ref={cardRef}
       style={{ viewTransitionName: transitionName('listing-card', listing.id) }}
     >
-      <a className="property-image-link" href={`/properties/${listing.id}`} aria-label={`View ${listing.title}`}>
-        <img
-          className="property-image"
-          src={listing.image}
-          alt={listing.imageAlt}
-          loading="lazy"
-          style={{ viewTransitionName: transitionName('property-image', listing.id) }}
-        />
+      <a className="property-image-link" href={`/properties/${listing.id}`} aria-label={`View ${listing.title}${listing.images.length ? ` with ${listing.images.length} photos` : ''}`}>
+        {coverImage
+          ? <DemoImage
+            className="property-image"
+            src={coverImage.thumbSrc ?? coverImage.src}
+            alt={coverImage.alt}
+            loading="lazy"
+            style={{ viewTransitionName: transitionName('property-image', listing.id) }}
+          />
+          : <span className="property-card-image-placeholder" role="img" aria-label="No property photos available">⌂</span>}
         <DemoBadge />
         <span className="image-location">{listing.neighborhood}</span>
+        <span className="photo-count-badge">{listing.images.length} {listing.images.length === 1 ? 'photo' : 'photos'}</span>
       </a>
       <div className="property-card-body">
         <div className="property-card-heading">

@@ -16,10 +16,40 @@ export type PropertyListing = {
   relevance: number;
 };
 
+export type PropertyRoomType = 'living_room' | 'bedroom' | 'kitchen' | 'bathroom' | 'toilet' | 'compound' | 'exterior' | 'other';
+
 export type PropertyImage = {
+  id?: string;
   src: string;
+  thumbSrc?: string;
   alt: string;
+  roomType: PropertyRoomType;
+  label: string | null;
+  position: number;
+  isCover: boolean;
+  verified: boolean;
 };
+
+export const propertyRoomTypes: Array<{ value: PropertyRoomType; label: string }> = [
+  { value: 'living_room', label: 'Living room' },
+  { value: 'bedroom', label: 'Bedroom' },
+  { value: 'kitchen', label: 'Kitchen' },
+  { value: 'bathroom', label: 'Bathroom' },
+  { value: 'toilet', label: 'Toilet' },
+  { value: 'compound', label: 'Compound' },
+  { value: 'exterior', label: 'Exterior' },
+  { value: 'other', label: 'Other' },
+];
+
+function thumbnailSource(src: string) {
+  try {
+    const url = new URL(src);
+    if (url.hostname === 'images.unsplash.com') url.searchParams.set('w', '400');
+    return url.toString();
+  } catch {
+    return src;
+  }
+}
 
 export const demoPhotos = {
   apartment: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=80',
@@ -31,9 +61,17 @@ export const demoPhotos = {
 };
 
 function listingImages(title: string, ...sources: string[]): PropertyImage[] {
+  const roomTypes: PropertyRoomType[] = ['living_room', 'bedroom', 'kitchen', 'exterior', 'other'];
   return sources.map((src, index) => ({
+    id: `${title}-${index}`,
     src,
+    thumbSrc: thumbnailSource(src),
     alt: `${title} — sample property view ${index + 1}`,
+    roomType: roomTypes[index % roomTypes.length],
+    label: null,
+    position: index,
+    isCover: index === 0,
+    verified: false,
   }));
 }
 
@@ -43,8 +81,15 @@ export function fallbackPropertyImages(id: string, title: string): PropertyImage
   for (const character of id) seed = (seed * 31 + character.charCodeAt(0)) >>> 0;
   const start = seed % sources.length;
   return Array.from({ length: 3 }, (_, index) => ({
+    id: `${id}-${index}`,
     src: sources[(start + index) % sources.length],
+    thumbSrc: thumbnailSource(sources[(start + index) % sources.length]),
     alt: `${title} — sample property view ${index + 1}`,
+    roomType: (['living_room', 'bedroom', 'kitchen'] as const)[index],
+    label: null,
+    position: index,
+    isCover: index === 0,
+    verified: false,
   }));
 }
 
