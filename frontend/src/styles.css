@@ -412,6 +412,7 @@ h1, h2, h3, p { margin-top: 0; }
 .property-gallery-stage.is-fullscreen > img, .property-gallery-stage.is-fullscreen > .property-gallery-fallback { min-height: 0; }
 .gallery-fullscreen-thumbnails { position: absolute; right: 12px; bottom: 12px; left: 12px; justify-content: center; }
 .gallery-fullscreen-thumbnails button { width: 70px; height: 48px; }
+.property-gallery-stage.is-fullscreen .gallery-caption, .property-gallery-stage.is-fullscreen .gallery-counter { bottom: 72px; }
 .detail-image-wrap .property-gallery-stage { height: auto; min-height: 270px; aspect-ratio: 16 / 9; }
 .detail-content { padding-top: 30px; display: grid; grid-template-columns: 1fr 360px; gap: 40px; }
 .detail-content h1 { margin-bottom: 13px; font-size: clamp(2rem, 3.5vw, 3rem); }

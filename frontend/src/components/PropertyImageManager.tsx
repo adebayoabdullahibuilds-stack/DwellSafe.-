@@ -40,8 +40,10 @@ export function PropertyImageManager({
       }
       setMessage(errors.length ? errors.join(' ') : `${added.length} photo${added.length === 1 ? '' : 's'} added.`);
     } catch (error) {
-      await Promise.all(added.map((image) => deleteLocalPropertyImage(image.src)));
-      setMessage(error instanceof Error ? error.message : 'Could not process the selected photos.');
+      const cleanup = await Promise.allSettled(added.map((image) => deleteLocalPropertyImage(image.src)));
+      const cleanupFailed = cleanup.some((result) => result.status === 'rejected');
+      const failure = error instanceof Error ? error.message : 'Could not process the selected photos.';
+      setMessage(cleanupFailed ? `${failure} Some temporary photo data could not be removed.` : failure);
     }
   };
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type TouchEvent } from 'react';
 import type { DemoAccount, DemoListingVerification } from '../data/demoStore';
 import { propertyRoomTypes, type PropertyImage, type PropertyListing, type PropertyRoomType } from '../data/listings';
 import { DemoImage } from './DemoImage';
-import { filterPropertyImages } from './propertyGalleryLogic';
+import { filterPropertyImages, wrapGalleryIndex } from './propertyGalleryLogic';
 
 function initials(name: string) {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? '').join('');
@@ -50,7 +50,8 @@ function GalleryStage({
           src={fullscreen ? image.src : image.thumbSrc ?? image.src}
           alt={image.label || image.alt}
           onError={() => setUnavailable(true)}
-          loading={fullscreen ? 'eager' : 'eager'}
+          loading="eager"
+          fetchPriority={fullscreen ? 'auto' : 'high'}
           className={animationDirection ? `gallery-image-slide-${animationDirection}` : undefined}
           style={imageTransitionName ? { viewTransitionName: imageTransitionName } : undefined}
         />
@@ -95,6 +96,7 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
   const images = [...listing.images].sort((left, right) => Number(right.isCover) - Number(left.isCover) || left.position - right.position);
   const [activeIndex, setActiveIndex] = useState(0);
   const [roomFilter, setRoomFilter] = useState<PropertyRoomType | 'all'>('all');
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [animationDirection, setAnimationDirection] = useState<'next' | 'previous' | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const showAllButtonRef = useRef<HTMLButtonElement>(null);
@@ -111,12 +113,12 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
   const previous = () => {
     if (!visibleImages.length) return;
     setAnimationDirection('previous');
-    setActiveIndex((index) => (index - 1 + visibleImages.length) % visibleImages.length);
+    setActiveIndex((index) => wrapGalleryIndex(index - 1, visibleImages.length));
   };
   const next = () => {
     if (!visibleImages.length) return;
     setAnimationDirection('next');
-    setActiveIndex((index) => (index + 1) % visibleImages.length);
+    setActiveIndex((index) => wrapGalleryIndex(index + 1, visibleImages.length));
   };
   const selectImage = (index: number) => {
     if (index === activeIndex) return;
@@ -137,6 +139,9 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
   const openFullscreen = () => {
     const dialog = dialogRef.current;
     if (!dialog) return;
+    setRoomFilter('all');
+    setActiveIndex(0);
+    setLightboxOpen(true);
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
   };
@@ -175,6 +180,7 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
   };
   const closeDialog = () => {
     dialogRef.current?.close();
+    setLightboxOpen(false);
     showAllButtonRef.current?.focus();
   };
 
@@ -225,7 +231,10 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
           ))}
         </nav>
       )}
-      <dialog className="property-gallery-dialog" ref={dialogRef} aria-label={`${listing.title} fullscreen gallery`} onKeyDown={handleDialogKeyDown} onClose={() => showAllButtonRef.current?.focus()}>
+      <dialog className="property-gallery-dialog" ref={dialogRef} aria-label={`${listing.title} fullscreen gallery`} onKeyDown={handleDialogKeyDown} onClose={() => {
+        setLightboxOpen(false);
+        showAllButtonRef.current?.focus();
+      }}>
         <button
           type="button"
           className="gallery-dialog-close"
@@ -234,18 +243,20 @@ export function PropertyGallery({ listing }: { listing: PropertyListing }) {
         >
           Close
         </button>
-        <GalleryStage
-          images={visibleImages}
-          activeIndex={activeImageIndex}
-          title={listing.title}
-          onPrevious={previous}
-          onNext={next}
-          onSelect={selectImage}
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
-          animationDirection={animationDirection}
-          fullscreen
-        />
+        {lightboxOpen && (
+          <GalleryStage
+            images={visibleImages}
+            activeIndex={activeImageIndex}
+            title={listing.title}
+            onPrevious={previous}
+            onNext={next}
+            onSelect={selectImage}
+            onTouchStart={onTouchStart}
+            onTouchEnd={onTouchEnd}
+            animationDirection={animationDirection}
+            fullscreen
+          />
+        )}
       </dialog>
     </section>
   );

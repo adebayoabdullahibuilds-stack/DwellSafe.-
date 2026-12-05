@@ -390,9 +390,7 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                       </button>
                       {photoEditorPropertyId === apartment.id && (
                         <PropertyImageManager
-                          images={apartment.images?.every((image) => typeof image !== 'string')
-                            ? apartment.images as PropertyImage[]
-                            : []}
+                          images={apartment.images?.filter((image): image is PropertyImage => typeof image !== 'string') ?? []}
                           onChange={(images) => handleUpdatePropertyImages(apartment.id, images)}
                         />
                       )}
@@ -593,9 +591,7 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                     </button>
                     {photoEditorPropertyId === apartment.id && (
                       <PropertyImageManager
-                        images={apartment.images?.every((image) => typeof image !== 'string')
-                          ? apartment.images as PropertyImage[]
-                          : []}
+                        images={apartment.images?.filter((image): image is PropertyImage => typeof image !== 'string') ?? []}
                         onChange={(images) => handleUpdatePropertyImages(apartment.id, images)}
                       />
                     )}
