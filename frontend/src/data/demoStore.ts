@@ -1,4 +1,7 @@
-import type { PropertyListing } from './listings';
+import { fallbackPropertyImages, propertyRoomTypes, type PropertyImage, type PropertyListing } from './listings';
+import { MAX_PROPERTY_IMAGES } from './demoImageStorage';
+
+export const LANDLORD_CONFIRMATION_STATEMENT = 'I confirm that I am the landlord or authorised representative responsible for this property. I have authorised the agent identified on this listing to advertise and coordinate enquiries and inspections on my behalf. I confirm that the information and images supplied accurately represent the property to the best of my knowledge.';
 
 export type DemoRole = 'tenant' | 'landlord' | 'agent';
 
@@ -31,6 +34,22 @@ export type DemoApartment = {
   bathrooms: number;
   description: string;
   occupantId: string | null;
+  images?: PropertyImage[] | string[];
+};
+
+export type DemoListingVerification = {
+  id: string;
+  landlordId: string;
+  propertyId: string;
+  status: 'pending' | 'approved' | 'rejected' | 'revoked';
+  submittedAt: string;
+  approvedAt: string | null;
+  rejectedAt: string | null;
+  revokedAt: string | null;
+  verificationReference: string | null;
+  confirmationStatement: string;
+  rejectionReason: string | null;
+  revocationReason: string | null;
 };
 
 export type DemoRequest = {
@@ -54,6 +73,7 @@ export type DemoState = {
   apartments: DemoApartment[];
   requests: DemoRequest[];
   ratings: DemoAgentRating[];
+  verificationRecords?: DemoListingVerification[];
   activeAccountId: string | null;
 };
 
@@ -88,7 +108,10 @@ function isDemoState(value: unknown): value is DemoState {
       && typeof apartment.bedrooms === 'number'
       && typeof apartment.bathrooms === 'number'
       && typeof apartment.description === 'string'
-      && (apartment.occupantId === null || typeof apartment.occupantId === 'string'))
+      && (apartment.occupantId === null || typeof apartment.occupantId === 'string')
+      && (apartment.images === undefined || (Array.isArray(apartment.images) && apartment.images.every((image: unknown) =>
+        typeof image === 'string'
+        || (typeof image === 'object' && image !== null && typeof (image as Record<string, unknown>).src === 'string')))))
     && Array.isArray(state.requests)
     && state.requests.every((request) => typeof request === 'object' && request !== null
       && typeof request.id === 'string'
@@ -104,6 +127,19 @@ function isDemoState(value: unknown): value is DemoState {
       && Number.isInteger(rating.score)
       && Number(rating.score) >= 1
       && Number(rating.score) <= 5)))
+    && (state.verificationRecords === undefined || (Array.isArray(state.verificationRecords) && state.verificationRecords.every((record) => typeof record === 'object' && record !== null
+      && typeof record.id === 'string'
+      && typeof record.landlordId === 'string'
+      && typeof record.propertyId === 'string'
+      && (record.status === 'pending' || record.status === 'approved' || record.status === 'rejected' || record.status === 'revoked')
+      && typeof record.submittedAt === 'string'
+      && (record.approvedAt === null || typeof record.approvedAt === 'string')
+      && (record.rejectedAt === null || typeof record.rejectedAt === 'string')
+      && (record.revokedAt === null || typeof record.revokedAt === 'string')
+      && (record.verificationReference === null || typeof record.verificationReference === 'string')
+      && typeof record.confirmationStatement === 'string'
+      && (record.rejectionReason === null || typeof record.rejectionReason === 'string')
+      && (record.revocationReason === null || typeof record.revocationReason === 'string'))))
     && (typeof state.activeAccountId === 'string' || state.activeAccountId === null);
 }
 
@@ -115,7 +151,26 @@ export function readDemoState(): DemoState {
   if (!isDemoState(state)) {
     throw new Error('Saved demo data is invalid. Clear this site’s local storage to restart the demo.');
   }
-  return {
+  const migratedApartments = state.apartments.map((apartment) => ({
+    ...apartment,
+    agentId: apartment.agentId ?? null,
+    images: normalizeStoredImages(apartment),
+  }));
+  const verificationRecords = state.verificationRecords ?? state.apartments.map((apartment) => ({
+    id: crypto.randomUUID(),
+    landlordId: apartment.landlordId,
+    propertyId: apartment.id,
+    status: 'pending' as const,
+    submittedAt: new Date().toISOString(),
+    approvedAt: null,
+    rejectedAt: null,
+    revokedAt: null,
+    verificationReference: null,
+    confirmationStatement: '',
+    rejectionReason: null,
+    revocationReason: null,
+  }));
+  const normalized: DemoState = {
     ...state,
     accounts: state.accounts.map((account) => ({
       ...account,
@@ -125,10 +180,16 @@ export function readDemoState(): DemoState {
       identityDocumentType: account.identityDocumentType ?? null,
       identityStatus: account.identityStatus ?? 'not-submitted',
     })),
-    apartments: state.apartments.map((apartment) => ({ ...apartment, agentId: apartment.agentId ?? null })),
+    apartments: migratedApartments,
     requests: state.requests.map((request) => ({ ...request, agentId: request.agentId ?? null })),
     ratings: state.ratings ?? [],
+    verificationRecords,
   };
+  if (state.verificationRecords === undefined || state.apartments.some((apartment) =>
+    apartment.images === undefined || apartment.images.some((image) => typeof image === 'string'))) {
+    writeDemoState(normalized);
+  }
+  return normalized;
 }
 
 export function writeDemoState(state: DemoState) {
@@ -178,15 +239,189 @@ export function signOutDemoAccount() {
   writeDemoState({ ...state, activeAccountId: null });
 }
 
-export function addDemoApartment(apartment: Omit<DemoApartment, 'id' | 'occupantId'>) {
+function normalizeStoredImages(apartment: DemoApartment): PropertyImage[] {
+  if (apartment.images === undefined) return fallbackPropertyImages(apartment.id, apartment.title);
+  return apartment.images.map((image, index) => {
+    if (typeof image === 'string') {
+      return {
+        id: `${apartment.id}-${index}`,
+        src: image,
+        thumbSrc: image,
+        alt: `${apartment.title} — sample property view ${index + 1}`,
+        roomType: 'other',
+        label: null,
+        position: index,
+        isCover: index === 0,
+        verified: false,
+      };
+    }
+    return {
+      ...image,
+      id: image.id ?? `${apartment.id}-${index}`,
+      thumbSrc: image.thumbSrc ?? image.src,
+      alt: image.alt || image.label || `${apartment.title} — sample property view ${index + 1}`,
+      roomType: propertyRoomTypes.some((room) => room.value === image.roomType) ? image.roomType : 'other',
+      label: image.label ?? null,
+      position: Number.isInteger(image.position) ? image.position : index,
+      isCover: image.isCover ?? index === 0,
+      verified: image.verified ?? false,
+    };
+  });
+}
+
+function normalizedCoverOrder(images: PropertyImage[]) {
+  const coverIndex = images.findIndex((image) => image.isCover);
+  const withOneCover = images.map((image, index) => ({ ...image, isCover: index === (coverIndex < 0 ? 0 : coverIndex) }));
+  const coverFirst = withOneCover.slice().sort((left, right) => Number(right.isCover) - Number(left.isCover));
+  return coverFirst.map((image, position) => ({ ...image, position }));
+}
+
+function validateDemoImageUrl(source: string) {
+  if (source.startsWith('dwellsafe-local-image:')) return false;
+  try {
+    return new URL(source).protocol !== 'https:';
+  } catch {
+    return true;
+  }
+}
+
+export function addDemoApartment(apartment: Omit<DemoApartment, 'id' | 'occupantId' | 'images'> & { images?: PropertyImage[] | string[] }) {
   const state = readDemoState();
+  const id = crypto.randomUUID();
+  const candidateImages = apartment.images ?? [];
+  if (candidateImages.length > MAX_PROPERTY_IMAGES) throw new Error(`Add no more than ${MAX_PROPERTY_IMAGES} apartment photos.`);
+  const images: PropertyImage[] = candidateImages.map((image, index) => typeof image === 'string'
+    ? {
+      src: image.trim(),
+      thumbSrc: image.trim(),
+      alt: `${apartment.title} — sample property view ${index + 1}`,
+      roomType: 'other',
+      label: null,
+      position: index,
+      isCover: index === 0,
+      verified: false,
+    }
+    : image);
+  if (images.some((image) => validateDemoImageUrl(image.src) || (image.thumbSrc && validateDemoImageUrl(image.thumbSrc)))) {
+    throw new Error('Use HTTPS URLs or browser-local uploaded photos for demo apartment images.');
+  }
+  const orderedImages = normalizedCoverOrder(images);
+
   const created: DemoApartment = {
     ...apartment,
-    id: crypto.randomUUID(),
+    id,
     occupantId: null,
+    images: orderedImages,
   };
-  writeDemoState({ ...state, apartments: [...state.apartments, created] });
+  const verification: DemoListingVerification = {
+    id: crypto.randomUUID(),
+    landlordId: apartment.landlordId,
+    propertyId: created.id,
+    status: 'pending',
+    submittedAt: new Date().toISOString(),
+    approvedAt: null,
+    rejectedAt: null,
+    revokedAt: null,
+    verificationReference: null,
+    confirmationStatement: '',
+    rejectionReason: null,
+    revocationReason: null,
+  };
+  writeDemoState({
+    ...state,
+    apartments: [...state.apartments, created],
+    verificationRecords: [...(state.verificationRecords ?? []), verification],
+  });
   return created;
+}
+
+export function updateDemoApartmentImages(actorId: string, propertyId: string, images: PropertyImage[]) {
+  if (images.length > MAX_PROPERTY_IMAGES) throw new Error(`Add no more than ${MAX_PROPERTY_IMAGES} apartment photos.`);
+  const state = readDemoState();
+  const apartment = state.apartments.find((saved) => saved.id === propertyId);
+  const actor = state.accounts.find((saved) => saved.id === actorId);
+  if (!apartment || !actor || (actor.role !== 'landlord' && actor.role !== 'agent')
+    || (apartment.landlordId !== actorId && apartment.agentId !== actorId)) {
+    throw new Error('You are not authorised to manage photos for this apartment.');
+  }
+  if (images.some((image) => validateDemoImageUrl(image.src) || (image.thumbSrc && validateDemoImageUrl(image.thumbSrc)))) {
+    throw new Error('Use HTTPS URLs or browser-local uploaded photos for demo apartment images.');
+  }
+  const orderedImages = normalizedCoverOrder(images);
+  writeDemoState({
+    ...state,
+    apartments: state.apartments.map((saved) => saved.id === propertyId ? { ...saved, images: orderedImages } : saved),
+  });
+}
+
+function findPendingVerification(state: DemoState, landlordId: string, propertyId: string) {
+  const apartment = state.apartments.find((saved) => saved.id === propertyId && saved.landlordId === landlordId);
+  const verification = state.verificationRecords?.find((saved) => saved.propertyId === propertyId && saved.landlordId === landlordId);
+  if (!apartment || !verification) throw new Error('This property is not in your portfolio.');
+  if (verification.status !== 'pending') throw new Error('This property is no longer awaiting landlord review.');
+  return { apartment, verification };
+}
+
+export function approveDemoApartment(landlordId: string, propertyId: string) {
+  const state = readDemoState();
+  const { apartment, verification } = findPendingVerification(state, landlordId, propertyId);
+  if (apartment.agentId) {
+    const agent = state.accounts.find((saved) => saved.id === apartment.agentId && saved.role === 'agent');
+    if (!agent || agent.agentOnboardingStatus !== 'verified') {
+      throw new Error('The assigned demo agent must have a verified landlord relationship before approval.');
+    }
+  }
+  const now = new Date().toISOString();
+  const approved: DemoListingVerification = {
+    ...verification,
+    status: 'approved',
+    approvedAt: now,
+    verificationReference: `DS-DEMO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+    confirmationStatement: apartment.agentId
+      ? LANDLORD_CONFIRMATION_STATEMENT
+      : 'I confirm that I am the landlord or authorised representative responsible for this property. No agent is currently assigned to this listing. I confirm that the information and images supplied accurately represent the property to the best of my knowledge.',
+    rejectionReason: null,
+  };
+  writeDemoState({
+    ...state,
+    verificationRecords: state.verificationRecords?.map((record) => record.id === verification.id ? approved : record) ?? [approved],
+  });
+  return approved;
+}
+
+export function rejectDemoApartment(landlordId: string, propertyId: string, reason: string) {
+  const state = readDemoState();
+  const { verification } = findPendingVerification(state, landlordId, propertyId);
+  const rejected: DemoListingVerification = {
+    ...verification,
+    status: 'rejected',
+    rejectedAt: new Date().toISOString(),
+    rejectionReason: reason.trim() || null,
+  };
+  writeDemoState({
+    ...state,
+    verificationRecords: state.verificationRecords?.map((record) => record.id === verification.id ? rejected : record) ?? [rejected],
+  });
+  return rejected;
+}
+
+export function revokeDemoApartment(landlordId: string, propertyId: string, reason: string) {
+  const state = readDemoState();
+  const apartment = state.apartments.find((saved) => saved.id === propertyId && saved.landlordId === landlordId);
+  const verification = state.verificationRecords?.find((saved) => saved.propertyId === propertyId && saved.landlordId === landlordId);
+  if (!apartment || !verification) throw new Error('This property is not in your portfolio.');
+  if (verification.status !== 'approved') throw new Error('Only an approved demo confirmation can be revoked.');
+  const revoked: DemoListingVerification = {
+    ...verification,
+    status: 'revoked',
+    revokedAt: new Date().toISOString(),
+    revocationReason: reason.trim() || null,
+  };
+  writeDemoState({
+    ...state,
+    verificationRecords: state.verificationRecords?.map((record) => record.id === verification.id ? revoked : record) ?? [revoked],
+  });
+  return revoked;
 }
 
 export function submitDemoIdentity(accountId: string, documentType: DemoIdentityDocumentType) {
@@ -308,6 +543,9 @@ export function respondToDemoRequest(requestId: string, status: 'accepted' | 'de
 }
 
 export function demoApartmentListing(apartment: DemoApartment): PropertyListing {
+  const images = normalizeStoredImages(apartment);
+  const orderedImages = normalizedCoverOrder(images);
+  const cover = orderedImages.find((image) => image.isCover);
   return {
     id: apartment.id,
     title: apartment.title,
@@ -319,8 +557,9 @@ export function demoApartmentListing(apartment: DemoApartment): PropertyListing 
     bedrooms: apartment.bedrooms,
     bathrooms: apartment.bathrooms,
     furnishing: 'Not specified',
-    image: 'https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?auto=format&fit=crop&w=1000&q=80',
-    imageAlt: 'Sample apartment interior',
+    image: cover?.thumbSrc ?? cover?.src ?? '',
+    imageAlt: cover?.alt ?? 'No property photos available',
+    images: orderedImages,
     description: apartment.description,
     relevance: 0,
   };

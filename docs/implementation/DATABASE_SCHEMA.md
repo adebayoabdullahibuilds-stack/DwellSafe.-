@@ -14,6 +14,14 @@ PostgreSQL is accessed through Prisma. The initial schema includes only the enti
 - Creation and update timestamps.
 - Index on `(isAvailable, location)` for common discovery filters.
 - Optional one-to-one relationship with `Verification`.
+- One-to-many relationship with `PropertyImage`, ordered by `position`.
+
+### `PropertyImage`
+
+- Stores a property's image URL and thumbnail URL, room type, optional label, ordering, cover status, verification status, and creation time.
+- The additive `20261205010700_property_images` migration creates this table. It backfills a legacy `PropertyListing.image` column as the cover image when that column exists.
+- The current schema has no image column and the frontend's existing demo URLs are not database records, so those demo images are not part of the database migration.
+- Browser-demo uploads are stored locally in the browser and are not available to other users or devices. Production uploads require durable object storage and a CDN; only image metadata is modeled in PostgreSQL.
 
 ### `Verification`
 

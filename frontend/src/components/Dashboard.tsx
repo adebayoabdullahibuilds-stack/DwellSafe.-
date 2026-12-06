@@ -3,17 +3,26 @@ import { AuthLayout, type RegistrationRole } from './AuthShared';
 import {
   activeDemoAccount,
   addDemoApartment,
+  approveDemoApartment,
   assignDemoAgent,
+  LANDLORD_CONFIRMATION_STATEMENT,
   rateDemoAgent,
+  rejectDemoApartment,
   readDemoState,
+  revokeDemoApartment,
   reviewDemoAgent,
   respondToDemoRequest,
   signOutDemoAccount,
   submitDemoIdentity,
+  updateDemoApartmentImages,
   type DemoAccount,
   type DemoIdentityDocumentType,
+  type DemoListingVerification,
   type DemoState,
 } from '../data/demoStore';
+import { fallbackPropertyImages, type PropertyImage } from '../data/listings';
+import { PropertyImageManager } from './PropertyImageManager';
+import { DemoImage } from './DemoImage';
 
 function formatRent(amount: number) {
   return new Intl.NumberFormat('en-NG', {
@@ -26,9 +35,14 @@ function formatRent(amount: number) {
 function DemoDashboardNotice() {
   return (
     <div className="form-alert form-alert-warning" role="note">
-      Demo only: this information is saved in this browser, is not backed up, and is not protected by secure authentication. Never select real identity documents or enter real personal or property data.
+      Demo only: information and uploaded photos are saved in this browser, are not backed up or shared with other devices, and are not protected by secure authentication. Never select real identity documents or enter real personal or property data.
     </div>
   );
+}
+
+function listingVerificationStatus(record: DemoListingVerification | undefined) {
+  if (!record) return 'Pending review';
+  return record.status.charAt(0).toUpperCase() + record.status.slice(1);
 }
 
 function IdentityVerificationPanel({ account, onResult }: { account: DemoAccount; onResult: (message: string, submitted?: boolean) => void }) {
@@ -104,9 +118,21 @@ function agentRatingSummary(data: DemoState, agentId: string) {
 export function DashboardPage({ role }: { role: RegistrationRole }) {
   const [data, setData] = useState<DemoState>(() => readDemoState());
   const [message, setMessage] = useState('');
+  const [verificationReasons, setVerificationReasons] = useState<Record<string, string>>({});
+  const [draftImages, setDraftImages] = useState<PropertyImage[]>([]);
+  const [photoEditorPropertyId, setPhotoEditorPropertyId] = useState<string | null>(null);
   const account = activeDemoAccount(data);
 
   const refresh = () => setData(readDemoState());
+  const handleUpdatePropertyImages = (propertyId: string, images: PropertyImage[]) => {
+    try {
+      updateDemoApartmentImages(account?.id ?? '', propertyId, images);
+      setMessage('Property photos updated.');
+      refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not update the property photos.');
+    }
+  };
   const handleIdentityResult = (result: string, submitted = false) => {
     setMessage(result);
     if (submitted) refresh();
@@ -145,6 +171,8 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
     const pendingRequests = data.requests.filter(
       (request) => apartmentIds.has(request.apartmentId) && request.status === 'pending',
     );
+    const listingVerifications = (data.verificationRecords ?? []).filter((record) => record.landlordId === account.id);
+    const pendingListingReviews = listingVerifications.filter((record) => record.status === 'pending');
 
     const handleAddApartment = (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
@@ -167,7 +195,9 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
           bedrooms: Number(values.get('bedrooms')),
           bathrooms: Number(values.get('bathrooms')),
           description: String(values.get('description') ?? '').trim(),
+          images: draftImages,
         });
+        setDraftImages([]);
         form.reset();
         setMessage('Demo apartment added to your portfolio.');
         refresh();
@@ -210,6 +240,24 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
       }
     };
 
+    const handleListingVerification = (propertyId: string, action: 'approve' | 'reject' | 'revoke') => {
+      try {
+        if (action === 'approve') {
+          approveDemoApartment(account.id, propertyId);
+          setMessage('Simulated landlord confirmation approved for this demo listing.');
+        } else if (action === 'reject') {
+          rejectDemoApartment(account.id, propertyId, verificationReasons[propertyId] ?? '');
+          setMessage('Demo listing confirmation rejected.');
+        } else {
+          revokeDemoApartment(account.id, propertyId, verificationReasons[propertyId] ?? '');
+          setMessage('Simulated landlord confirmation revoked.');
+        }
+        refresh();
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : 'Could not update this demo listing confirmation.');
+      }
+    };
+
     return (
       <AuthLayout>
         <main className="dashboard-page">
@@ -220,6 +268,62 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
           <DemoDashboardNotice />
           <IdentityVerificationPanel account={account} onResult={handleIdentityResult} />
           {message && <div className="form-alert form-alert-warning" role="status">{message}</div>}
+
+          <section className="dashboard-section" aria-labelledby="listing-review-heading">
+            <p className="eyebrow">Simulated review · landlord confirmation</p>
+            <h2 id="listing-review-heading">Listings awaiting your approval</h2>
+            <p className="field-hint">Review the property details and assigned demo agent before recording your confirmation. This is not an ownership, identity, or legal-title check.</p>
+            {pendingListingReviews.length ? (
+              <div className="dashboard-listing-reviews">
+                {pendingListingReviews.map((verification) => {
+                  const apartment = apartments.find((place) => place.id === verification.propertyId);
+                  if (!apartment) return null;
+                  const assignedAgent = data.accounts.find((person) => person.id === apartment.agentId && person.role === 'agent');
+                  const images = apartment.images
+                    ? apartment.images
+                    : fallbackPropertyImages(apartment.id, apartment.title);
+                  const statement = assignedAgent
+                    ? LANDLORD_CONFIRMATION_STATEMENT
+                    : 'I confirm that I am the landlord or authorised representative responsible for this property. No agent is currently assigned to this listing. I confirm that the information and images supplied accurately represent the property to the best of my knowledge.';
+                  return (
+                    <article className="dashboard-listing-review" key={verification.id}>
+                      <div className="review-listing-heading">
+                        <div>
+                          <span className="verification-pending">Pending landlord review</span>
+                          <h3>{apartment.title}</h3>
+                          <p>{apartment.neighborhood}, {apartment.location}, {apartment.state} · {formatRent(apartment.rent)} / year</p>
+                          <p>{apartment.bedrooms} bedrooms · {apartment.bathrooms} bathrooms · {apartment.propertyType}</p>
+                        </div>
+                        <a className="text-link" href={`/properties/${encodeURIComponent(apartment.id)}`} target="_blank" rel="noopener noreferrer">Open property <span aria-hidden="true">↗</span></a>
+                      </div>
+                      <div className="review-listing-images" aria-label="Submitted sample property images">
+                        {images.map((image, index) => (
+                          <DemoImage key={`${typeof image === 'string' ? image : image.src}-${index}`} src={typeof image === 'string' ? image : image.thumbSrc ?? image.src} alt={typeof image === 'string' ? `${apartment.title} sample view ${index + 1}` : image.alt} loading="lazy" />
+                        ))}
+                      </div>
+                      <p className="review-agent"><strong>Assigned agent:</strong> {assignedAgent
+                        ? `${assignedAgent.name} · ${assignedAgent.agentOnboardingStatus === 'verified' ? 'landlord relationship confirmed in demo' : 'demo status not verified'}`
+                        : 'No agent assigned'}</p>
+                      <blockquote className="review-confirmation-statement">{statement}</blockquote>
+                      <label className="review-reason-field">
+                        Optional reason
+                        <textarea
+                          rows={2}
+                          value={verificationReasons[apartment.id] ?? ''}
+                          onChange={(event) => setVerificationReasons((current) => ({ ...current, [apartment.id]: event.target.value }))}
+                          placeholder="Add a reason if rejecting"
+                        />
+                      </label>
+                      <div className="dashboard-actions">
+                        <button className="button button-primary" type="button" onClick={() => handleListingVerification(apartment.id, 'approve')}>Approve demo confirmation</button>
+                        <button className="button button-outline" type="button" onClick={() => handleListingVerification(apartment.id, 'reject')}>Reject listing</button>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : <p className="dashboard-empty">No demo listings are awaiting your review.</p>}
+          </section>
 
           <section className="dashboard-section">
             <p className="eyebrow">Agent network</p>
@@ -257,6 +361,16 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                       <h3>{apartment.title}</h3>
                       <p>{apartment.neighborhood}, {apartment.location}, {apartment.state}</p>
                       <p><strong>{formatRent(apartment.rent)}</strong> / year · {apartment.bedrooms} bed · {apartment.bathrooms} bath</p>
+                      <div className="portfolio-verification-status">
+                        <span className={`verification-state is-${listingVerifications.find((record) => record.propertyId === apartment.id)?.status ?? 'pending'}`}>
+                          {listingVerificationStatus(listingVerifications.find((record) => record.propertyId === apartment.id))}
+                        </span>
+                        {listingVerifications.find((record) => record.propertyId === apartment.id)?.status === 'approved' && (
+                          <button className="text-link revoke-confirmation" type="button" onClick={() => handleListingVerification(apartment.id, 'revoke')}>
+                            Revoke confirmation
+                          </button>
+                        )}
+                      </div>
                       <label className="agent-assignment">Assigned agent
                         <select value={apartment.agentId ?? ''} onChange={(event) => handleAgentAssignment(apartment.id, event.target.value)}>
                           <option value="">No agent assigned</option>
@@ -267,6 +381,19 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                         <strong>{occupant ? 'Occupied · 1 tenant' : 'Vacant · 0 tenants'}</strong>
                         {occupant && <span>{occupant.name} · {occupant.email}</span>}
                       </div>
+                      <button
+                        type="button"
+                        className="button button-outline photo-manager-toggle"
+                        onClick={() => setPhotoEditorPropertyId(photoEditorPropertyId === apartment.id ? null : apartment.id)}
+                      >
+                        {photoEditorPropertyId === apartment.id ? 'Close photo manager' : `Manage photos (${apartment.images?.length ?? 0})`}
+                      </button>
+                      {photoEditorPropertyId === apartment.id && (
+                        <PropertyImageManager
+                          images={apartment.images?.filter((image): image is PropertyImage => typeof image !== 'string') ?? []}
+                          onChange={(images) => handleUpdatePropertyImages(apartment.id, images)}
+                        />
+                      )}
                     </article>
                   );
                 })}
@@ -311,6 +438,9 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
               <label>Bedrooms<input name="bedrooms" type="number" min="0" max="20" required /></label>
               <label>Bathrooms<input name="bathrooms" type="number" min="1" max="20" required /></label>
               <label className="dashboard-form-wide">Description<textarea name="description" rows={3} required minLength={10} /></label>
+              <div className="dashboard-form-wide">
+                <PropertyImageManager images={draftImages} onChange={setDraftImages} />
+              </div>
               <button className="button button-primary" type="submit">Add demo apartment</button>
             </form>
           </section>
@@ -452,6 +582,19 @@ export function DashboardPage({ role }: { role: RegistrationRole }) {
                       const tenant = data.accounts.find((person) => person.id === request.tenantId);
                       return `${tenant?.name ?? 'Tenant'} (${request.status})`;
                     }).join(' · ') : 'No requests yet'}</span></div>
+                    <button
+                      type="button"
+                      className="button button-outline photo-manager-toggle"
+                      onClick={() => setPhotoEditorPropertyId(photoEditorPropertyId === apartment.id ? null : apartment.id)}
+                    >
+                      {photoEditorPropertyId === apartment.id ? 'Close photo manager' : `Manage photos (${apartment.images?.length ?? 0})`}
+                    </button>
+                    {photoEditorPropertyId === apartment.id && (
+                      <PropertyImageManager
+                        images={apartment.images?.filter((image): image is PropertyImage => typeof image !== 'string') ?? []}
+                        onChange={(images) => handleUpdatePropertyImages(apartment.id, images)}
+                      />
+                    )}
                   </article>
                 );
               })}

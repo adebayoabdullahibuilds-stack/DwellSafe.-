@@ -21,7 +21,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     document.documentElement.dataset.theme = theme;
     document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute(
       'content',
-      theme === 'dark' ? '#0d1b2a' : '#ffffff',
+      theme === 'dark' ? '#0d1b2a' : '#165f45',
     );
     window.localStorage.setItem(themeStorageKey, theme);
   }, [theme]);

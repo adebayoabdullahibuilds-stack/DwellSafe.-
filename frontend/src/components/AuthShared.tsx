@@ -69,7 +69,7 @@ export function PasswordField({
   const strengthLevel = !value ? 'empty' : strengthLabel.toLowerCase();
 
   return (
-    <div className="auth-field">
+    <div className={`auth-field${error ? ' has-error' : ''}`}>
       <label htmlFor={id}>{label}</label>
       <div className="password-input-wrap">
         <input

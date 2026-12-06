@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+<<<<<<< HEAD
+=======
+import { flushSync } from 'react-dom';
+>>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
 import { listings, supportedStates, type PropertyListing } from './data/listings';
 import {
   activeDemoAccount,
   demoApartmentListing,
   readDemoState,
   requestDemoApartment,
+  type DemoAccount,
+  type DemoListingVerification,
   type DemoState,
 } from './data/demoStore';
 import { DashboardPage } from './components/Dashboard';
+import { DemoImage } from './components/DemoImage';
 import { BrandLink } from './components/Brand';
 import { ThemeProvider, ThemeToggle } from './components/Theme';
 import {
@@ -15,11 +22,31 @@ import {
   type AuthRoute,
 } from './components/AuthPages';
 import {
+  AgentAttribution,
+  LandlordConfirmation,
+  PropertyGallery,
+  PropertyMetadata,
+} from './components/PropertyPresentation';
+import { motionConfig, useMotionReveal, useScrollProgress } from './motion';
+import {
   PWAExperienceProvider,
   PWAInstallButton,
   PWAExperienceNotifications,
 } from './components/PWAExperience';
 
+type MotionRootStyle = React.CSSProperties & {
+  '--motion-duration-fast': string;
+  '--motion-duration-standard': string;
+  '--motion-duration-route': string;
+  '--motion-easing-standard': string;
+};
+
+const motionRootStyle: MotionRootStyle = {
+  '--motion-duration-fast': `${motionConfig.durations.fast}ms`,
+  '--motion-duration-standard': `${motionConfig.durations.standard}ms`,
+  '--motion-duration-route': `${motionConfig.durations.route}ms`,
+  '--motion-easing-standard': motionConfig.easings.standard,
+};
 type Filters = {
   search: string;
   state: string;
@@ -99,6 +126,36 @@ function formatNaira(amount: number) {
     currency: 'NGN',
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+function updateWithViewTransition(update: () => void) {
+  const transitionDocument = document as Document & {
+    startViewTransition?: (callback: () => void) => unknown;
+  };
+  const reducedMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  if (transitionDocument.startViewTransition && !reducedMotion) {
+    transitionDocument.startViewTransition(() => flushSync(update));
+    return;
+  }
+  update();
+}
+
+function transitionName(prefix: string, id: string) {
+  return `${prefix}-${id.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+}
+
+function landlordConfirmationLabel(verification: DemoListingVerification | null | undefined) {
+  if (!verification) return 'No landlord confirmation';
+  if (verification.status === 'approved') return 'Landlord confirmation approved · simulated';
+  if (verification.status === 'rejected') return 'Landlord confirmation rejected · simulated';
+  if (verification.status === 'revoked') return 'Landlord confirmation revoked · simulated';
+  return 'Pending landlord confirmation';
+}
+
+function landlordConfirmationClass(verification: DemoListingVerification | null | undefined) {
+  return verification?.status ? `verification-state is-${verification.status}` : 'verification-state is-none';
 }
 
 function Header() {
@@ -187,11 +244,32 @@ function getWhatsAppNumber(phone: string | undefined) {
   return null;
 }
 
-function PropertyActions({ listing, agentPhone }: { listing: PropertyListing; agentPhone?: string }) {
+function PropertyActions({
+  listing,
+  agent,
+  verification,
+}: {
+  listing: PropertyListing;
+  agent?: DemoAccount | null;
+  verification?: DemoListingVerification | null;
+}) {
   const listingUrl = new URL(`/properties/${encodeURIComponent(listing.id)}`, window.location.origin).toString();
-  const shareText = `View this DwellSafe listing: ${listing.title} — ${listingUrl}`;
+  const confirmationStatus = verification?.status === 'approved'
+    ? 'Landlord confirmation approved (simulated)'
+    : verification
+      ? `Landlord confirmation ${verification.status} (simulated)`
+      : 'No landlord confirmation on record';
+  const shareText = [
+    listing.title,
+    `${listing.neighborhood}, ${listing.location}, ${listing.state}`,
+    `${formatNaira(listing.rent)} per year`,
+    `${listing.bedrooms} ${listing.bedrooms === 1 ? 'bedroom' : 'bedrooms'} · ${listing.bathrooms} ${listing.bathrooms === 1 ? 'bathroom' : 'bathrooms'}`,
+    `Responsible agent: ${agent?.name ?? 'No agent assigned'}`,
+    confirmationStatus,
+    `View property: ${listingUrl}`,
+  ].join('\n');
   const shareUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-  const agentNumber = getWhatsAppNumber(agentPhone);
+  const agentNumber = getWhatsAppNumber(agent?.phone);
   const inquiryUrl = agentNumber
     ? `https://wa.me/${agentNumber}?text=${encodeURIComponent(`Hi, I'm enquiring about ${listing.title}: ${listingUrl}`)}`
     : null;
@@ -221,13 +299,36 @@ function PropertyActions({ listing, agentPhone }: { listing: PropertyListing; ag
   );
 }
 
-function PropertyCard({ listing, action, agentPhone }: { listing: PropertyListing; action?: React.ReactNode; agentPhone?: string }) {
+function PropertyCard({ listing, action, agent, verification, motionDelay = 0 }: {
+  listing: PropertyListing;
+  action?: React.ReactNode;
+  agent?: DemoAccount | null;
+  verification?: DemoListingVerification | null;
+  motionDelay?: number;
+}) {
+  const cardRef = useRef<HTMLElement>(null);
+  useMotionReveal(cardRef, motionDelay);
+  const coverImage = listing.images.find((image) => image.isCover) ?? listing.images[0];
+
   return (
-    <article className="property-card">
-      <a className="property-image-link" href={`/properties/${listing.id}`} aria-label={`View ${listing.title}`}>
-        <img className="property-image" src={listing.image} alt={listing.imageAlt} loading="lazy" />
+    <article
+      className="property-card"
+      ref={cardRef}
+      style={{ viewTransitionName: transitionName('listing-card', listing.id) }}
+    >
+      <a className="property-image-link" href={`/properties/${listing.id}`} aria-label={`View ${listing.title}${listing.images.length ? ` with ${listing.images.length} photos` : ''}`}>
+        {coverImage
+          ? <DemoImage
+            className="property-image"
+            src={coverImage.thumbSrc ?? coverImage.src}
+            alt={coverImage.alt}
+            loading="lazy"
+            style={{ viewTransitionName: transitionName('property-image', listing.id) }}
+          />
+          : <span className="property-card-image-placeholder" role="img" aria-label="No property photos available">⌂</span>}
         <DemoBadge />
         <span className="image-location">{listing.neighborhood}</span>
+        <span className="photo-count-badge">{listing.images.length} {listing.images.length === 1 ? 'photo' : 'photos'}</span>
       </a>
       <div className="property-card-body">
         <div className="property-card-heading">
@@ -235,7 +336,7 @@ function PropertyCard({ listing, action, agentPhone }: { listing: PropertyListin
             <p className="property-type">{listing.propertyType}</p>
             <h3><a href={`/properties/${listing.id}`}>{listing.title}</a></h3>
           </div>
-          <span className="verification-pending">Pending verification</span>
+          <span className={landlordConfirmationClass(verification)}>{landlordConfirmationLabel(verification)}</span>
         </div>
         <p className="property-address">{listing.location}, {listing.state}</p>
         <div className="property-facts">
@@ -247,7 +348,7 @@ function PropertyCard({ listing, action, agentPhone }: { listing: PropertyListin
           <p className="property-price">{formatNaira(listing.rent)} <span>/ year</span></p>
           <a className="text-link" href={`/properties/${listing.id}`}>View details <span aria-hidden="true">→</span></a>
         </div>
-        <PropertyActions listing={listing} agentPhone={agentPhone} />
+        <PropertyActions listing={listing} agent={agent} verification={verification} />
         {action}
       </div>
     </article>
@@ -421,7 +522,12 @@ function SearchForm({ propertyListings }: { propertyListings: PropertyListing[] 
 
 function HomePage() {
   const featured = listings.slice(0, 3);
+<<<<<<< HEAD
   const searchableListings = useMemo(() => getAvailableListings(readDemoState()), []);
+=======
+  const timelineRef = useRef<HTMLDivElement>(null);
+  useScrollProgress(timelineRef);
+>>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
 
   return (
     <>
@@ -480,7 +586,10 @@ function HomePage() {
               <p>We want you to see the status of checks clearly — not guess what a badge promises. Verification is a process, not a guarantee about your whole rental experience.</p>
               <a className="text-link" href="/properties">Explore sample listings <span aria-hidden="true">→</span></a>
             </div>
-            <div className="verification-steps">
+            <div className="verification-steps" ref={timelineRef}>
+              <span className="verification-timeline-track" aria-hidden="true">
+                <span />
+              </span>
               <div className="verification-step">
                 <span className="step-number">01</span>
                 <div><h3>Discover a property</h3><p>Compare rent, location, and the details provided for each home.</p></div>
@@ -554,7 +663,11 @@ function ListingsPage() {
   const account = activeDemoAccount(demoState);
 
   useEffect(() => {
+<<<<<<< HEAD
     const handlePopState = () => setFilters(normalizeFilters(readFiltersFromUrl(), availableListings));
+=======
+    const handlePopState = () => updateWithViewTransition(() => setFilters(readFiltersFromUrl()));
+>>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [availableListings]);
@@ -579,12 +692,22 @@ function ListingsPage() {
   }, [filters, availableListings]);
 
   const setFilter = (key: keyof Filters, value: string) => {
+<<<<<<< HEAD
     setFilters(normalizeFilters({ ...filters, [key]: value }, availableListings));
+=======
+    const next = { ...filters, [key]: value };
+    updateWithViewTransition(() => {
+      setFilters(next);
+      updateUrl(next);
+    });
+>>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
   };
 
   const clearFilters = () => {
-    setFilters(emptyFilters);
-    updateUrl(emptyFilters);
+    updateWithViewTransition(() => {
+      setFilters(emptyFilters);
+      updateUrl(emptyFilters);
+    });
   };
 
   return (
@@ -639,11 +762,12 @@ function ListingsPage() {
             {requestMessage && <div className="form-alert form-alert-warning" role="status">{requestMessage}</div>}
             {filteredListings.length ? (
               <div className="property-grid">
-                {filteredListings.map((listing) => {
+                {filteredListings.map((listing, index) => {
                   const apartment = landlordApartments.find((saved) => saved.id === listing.id);
-                  const agentPhone = apartment?.agentId
-                    ? demoState.accounts.find((person) => person.id === apartment.agentId)?.phone
+                  const agent = apartment?.agentId
+                    ? demoState.accounts.find((person) => person.id === apartment.agentId) ?? null
                     : undefined;
+                  const verification = demoState.verificationRecords?.find((record) => record.propertyId === listing.id) ?? null;
                   const previousRequest = apartment && account
                     ? demoState.requests.find((request) => request.apartmentId === apartment.id && request.tenantId === account.id)
                     : undefined;
@@ -667,7 +791,16 @@ function ListingsPage() {
                   } else if (apartment && account?.role !== 'tenant') {
                     action = <a className="button button-outline property-request-button" href="/login">Sign in as a tenant to request</a>;
                   }
-                  return <PropertyCard key={listing.id} listing={listing} action={action} agentPhone={agentPhone} />;
+                  return (
+                    <PropertyCard
+                      key={listing.id}
+                      listing={listing}
+                      action={action}
+                      agent={agent}
+                      verification={verification}
+                      motionDelay={index % 6 * motionConfig.staggerStep}
+                    />
+                  );
                 })}
               </div>
             ) : (
@@ -686,15 +819,38 @@ function ListingsPage() {
   );
 }
 
-function PropertyDetailPage({ listing, agentPhone }: { listing: PropertyListing; agentPhone?: string }) {
+function PropertyDetailPage({
+  listing,
+  agent,
+  landlord,
+  verification,
+}: {
+  listing: PropertyListing;
+  agent: DemoAccount | null;
+  landlord: DemoAccount | null;
+  verification: DemoListingVerification | null;
+}) {
+  const imageRef = useRef<HTMLDivElement>(null);
+  const [contactBarVisible, setContactBarVisible] = useState(false);
+
+  useEffect(() => {
+    const image = imageRef.current;
+    if (!image || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setContactBarVisible(!entry.isIntersecting);
+    });
+    observer.observe(image);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <>
+      <PropertyMetadata listing={listing} />
       <Header />
       <main className="detail-page section-wrap">
         <a className="back-link" href="/properties">← Back to homes</a>
-        <div className="detail-image-wrap">
-          <img src={listing.image} alt={listing.imageAlt} />
-          <DemoBadge />
+        <div className="detail-image-wrap" ref={imageRef}>
+          <PropertyGallery listing={listing} />
         </div>
         <div className="detail-content">
           <div>
@@ -703,15 +859,27 @@ function PropertyDetailPage({ listing, agentPhone }: { listing: PropertyListing;
             <p className="detail-description">{listing.description}</p>
           </div>
           <aside className="detail-facts">
-            <span className="verification-pending">Pending verification</span>
+            <span className={landlordConfirmationClass(verification)}>{landlordConfirmationLabel(verification)}</span>
             <p className="property-price">{formatNaira(listing.rent)} <span>/ year</span></p>
             <p>{listing.propertyType} · {listing.bedrooms} bedroom · {listing.bathrooms} bath</p>
             <p><strong>Sample listing only.</strong> This property and the agent details are fictional demonstration content.</p>
-            <PropertyActions listing={listing} agentPhone={agentPhone} />
-            <p className="detail-safety">No verification has been completed. Do not treat this sample as a real listing or make payments based on demo information.</p>
+            <PropertyActions listing={listing} agent={agent} verification={verification} />
+            <p className="detail-safety">Any landlord confirmation shown here is a simulated record, not independent proof of ownership, identity, or property condition. Do not treat this sample as a real offer or make payments based on demo information.</p>
           </aside>
         </div>
+        <div className="detail-presentation-panels">
+          <AgentAttribution agent={agent} />
+          <LandlordConfirmation verification={verification} landlord={landlord} agent={agent} />
+        </div>
       </main>
+      <aside
+        className={`detail-sticky-contact${contactBarVisible ? ' is-visible' : ''}`}
+        aria-label="Contact about this listing"
+        aria-hidden={!contactBarVisible}
+      >
+        <strong>{formatNaira(listing.rent)} <span>/ year</span></strong>
+        <PropertyActions listing={listing} agent={agent} verification={verification} />
+      </aside>
       <Footer />
     </>
   );
@@ -744,10 +912,14 @@ function AppContent() {
       .map(demoApartmentListing);
     const listing = [...listings, ...dynamicListings].find((item) => item.id === decodeURIComponent(detailMatch[1]));
     const apartment = dynamicApartments.find((item) => item.id === listing?.id);
-    const agentPhone = apartment?.agentId
-      ? demoState.accounts.find((person) => person.id === apartment.agentId)?.phone
-      : undefined;
-    return listing ? <PropertyDetailPage listing={listing} agentPhone={agentPhone} /> : <NotFoundPage />;
+    const agent = apartment?.agentId
+      ? demoState.accounts.find((person) => person.id === apartment.agentId && person.role === 'agent') ?? null
+      : null;
+    const landlord = apartment
+      ? demoState.accounts.find((person) => person.id === apartment.landlordId && person.role === 'landlord') ?? null
+      : null;
+    const verification = demoState.verificationRecords?.find((record) => record.propertyId === listing?.id) ?? null;
+    return listing ? <PropertyDetailPage listing={listing} agent={agent} landlord={landlord} verification={verification} /> : <NotFoundPage />;
   }
   return <NotFoundPage />;
 }
@@ -756,7 +928,9 @@ function App() {
   return (
     <PWAExperienceProvider>
       <ThemeProvider>
-        <AppContent />
+        <div className="motion-root" style={motionRootStyle}>
+          <AppContent />
+        </div>
         <PWAExperienceNotifications />
       </ThemeProvider>
     </PWAExperienceProvider>
