@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { listings, supportedStates, type PropertyListing } from './data/listings';
 import {
   activeDemoAccount,
@@ -40,8 +40,32 @@ const emptyFilters: Filters = {
   sort: 'relevance',
 };
 
-const locations = ['Lekki', 'Yaba', 'Ikeja', 'Surulere', 'Abuja', 'Ibadan', 'Abeokuta', 'Osogbo', 'Akure', 'Ado-Ekiti'];
 const propertyTypes = ['Self-contained', 'Mini flat', '2-bedroom flat', '3-bedroom flat', 'Duplex'];
+
+function getAvailableListings(demoState: DemoState) {
+  const landlordApartments = demoState.apartments.filter((apartment) => apartment.occupantId === null);
+  return [...listings, ...landlordApartments.map(demoApartmentListing)];
+}
+
+function getAvailableStates(propertyListings: PropertyListing[]) {
+  return [...new Set([...supportedStates, ...propertyListings.map((listing) => listing.state)])];
+}
+
+function getLocationsForState(propertyListings: PropertyListing[], state: string) {
+  if (!state) return [];
+  return [...new Set(propertyListings
+    .filter((listing) => listing.state.toLowerCase() === state.toLowerCase())
+    .map((listing) => listing.location))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function normalizeFilters(filters: Filters, propertyListings: PropertyListing[]): Filters {
+  const state = getAvailableStates(propertyListings)
+    .find((availableState) => availableState.toLowerCase() === filters.state.toLowerCase()) ?? '';
+  const location = getLocationsForState(propertyListings, state)
+    .find((availableLocation) => availableLocation.toLowerCase() === filters.location.toLowerCase()) ?? '';
+  return { ...filters, state, location };
+}
 
 function readFiltersFromUrl(): Filters {
   const params = new URLSearchParams(window.location.search);
@@ -230,21 +254,144 @@ function PropertyCard({ listing, action, agentPhone }: { listing: PropertyListin
   );
 }
 
-function SearchForm() {
+function GetStartedMenu() {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isOpen]);
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const menuItems = containerRef.current?.querySelectorAll<HTMLAnchorElement>('[data-get-started-item]');
+    if (!menuItems?.length) return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+      return;
+    }
+
+    if (!(event.target instanceof HTMLAnchorElement)) return;
+    const currentIndex = Array.from(menuItems).indexOf(event.target);
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      const direction = event.key === 'ArrowDown' ? 1 : -1;
+      menuItems[(currentIndex + direction + menuItems.length) % menuItems.length].focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      menuItems[0].focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      menuItems[menuItems.length - 1].focus();
+    }
+  };
+
+  const openMenuAndFocusFirst = () => {
+    setIsOpen(true);
+    window.requestAnimationFrame(() => {
+      containerRef.current?.querySelector<HTMLAnchorElement>('[data-get-started-item]')?.focus();
+    });
+  };
+
   return (
-    <form className="home-search" action="/properties" method="get">
+    <div
+      className="get-started-group"
+      ref={containerRef}
+      onKeyDown={handleKeyDown}
+      onBlur={(event) => {
+        const nextTarget = event.relatedTarget;
+        if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+          setIsOpen(false);
+        }
+      }}
+    >
+      <button
+        className="button button-light get-started-trigger"
+        type="button"
+        ref={triggerRef}
+        aria-expanded={isOpen}
+        aria-haspopup="menu"
+        aria-controls="get-started-options"
+        onClick={() => setIsOpen((open) => !open)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            openMenuAndFocusFirst();
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            setIsOpen(true);
+            window.requestAnimationFrame(() => {
+              const items = containerRef.current?.querySelectorAll<HTMLAnchorElement>('[data-get-started-item]');
+              items?.[items.length - 1]?.focus();
+            });
+          }
+        }}
+      >
+        Get Started <span aria-hidden="true">⌄</span>
+      </button>
+      <div
+        className="get-started-menu"
+        id="get-started-options"
+        role="menu"
+        aria-label="Get started options"
+        hidden={!isOpen}
+      >
+        <a role="menuitem" data-get-started-item href="/properties" onClick={() => setIsOpen(false)}>Explore rental homes</a>
+        <a role="menuitem" data-get-started-item href="/register/landlord" onClick={() => setIsOpen(false)}>Landlord registration</a>
+        <a role="menuitem" data-get-started-item href="/register/agent" onClick={() => setIsOpen(false)}>Agent registration</a>
+      </div>
+    </div>
+  );
+}
+
+function SearchForm({ propertyListings }: { propertyListings: PropertyListing[] }) {
+  const [state, setState] = useState('');
+  const [location, setLocation] = useState('');
+  const [validationMessage, setValidationMessage] = useState('');
+  const locationsForState = getLocationsForState(propertyListings, state);
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    if (location && !locationsForState.some((availableLocation) => availableLocation === location)) {
+      event.preventDefault();
+      setLocation('');
+      setValidationMessage('Choose a location available in the selected state.');
+    }
+  };
+
+  return (
+    <form className="home-search" action="/properties" method="get" onSubmit={handleSubmit}>
       <label className="search-field search-location">
         <span>State</span>
-        <select name="state" defaultValue="">
+        <select name="state" value={state} onChange={(event) => {
+          const nextState = event.target.value;
+          setState(nextState);
+          if (!getLocationsForState(propertyListings, nextState).some((availableLocation) => availableLocation === location)) {
+            setLocation('');
+          }
+          setValidationMessage('');
+        }}>
           <option value="">All states</option>
-          {supportedStates.map((state) => <option key={state} value={state}>{state}</option>)}
+          {getAvailableStates(propertyListings).map((availableState) => <option key={availableState} value={availableState}>{availableState}</option>)}
         </select>
       </label>
       <label className="search-field">
         <span>City or area</span>
-        <select name="location" defaultValue="">
-          <option value="">All locations</option>
-          {locations.map((item) => <option key={item} value={item}>{item}</option>)}
+        <select name="location" value={location} disabled={!state} onChange={(event) => {
+          setLocation(event.target.value);
+          setValidationMessage('');
+        }}>
+          <option value="">{state ? 'All locations' : 'Select a state first'}</option>
+          {locationsForState.map((item) => <option key={item} value={item}>{item}</option>)}
         </select>
       </label>
       <label className="search-field">
@@ -267,12 +414,14 @@ function SearchForm() {
       <button className="button button-primary search-submit" type="submit">
         <span aria-hidden="true">⌕</span> Search homes
       </button>
+      {validationMessage && <span className="search-validation-message" role="status">{validationMessage}</span>}
     </form>
   );
 }
 
 function HomePage() {
   const featured = listings.slice(0, 3);
+  const searchableListings = useMemo(() => getAvailableListings(readDemoState()), []);
 
   return (
     <>
@@ -293,7 +442,7 @@ function HomePage() {
         </section>
 
         <section className="search-section" aria-label="Search available properties">
-          <SearchForm />
+          <SearchForm propertyListings={searchableListings} />
         </section>
 
         <section className="popular-section section-wrap">
@@ -387,9 +536,7 @@ function HomePage() {
         <section className="closing-cta">
           <div><p className="eyebrow">A clearer start for every move</p><h2>Find a home or get started as a professional.</h2><p>Choose the path that fits where you are today.</p></div>
           <div className="closing-actions">
-            <a className="button button-light" href="/properties">Explore rental homes <span aria-hidden="true">→</span></a>
-            <a className="button button-cta-outline" href="/register/landlord">Landlord registration</a>
-            <a className="button button-cta-outline" href="/register/agent">Agent registration</a>
+            <GetStartedMenu />
           </div>
         </section>
       </main>
@@ -399,18 +546,20 @@ function HomePage() {
 }
 
 function ListingsPage() {
-  const [filters, setFilters] = useState<Filters>(readFiltersFromUrl);
   const [demoState, setDemoState] = useState<DemoState>(() => readDemoState());
+  const landlordApartments = demoState.apartments.filter((apartment) => apartment.occupantId === null);
+  const availableListings = useMemo(() => getAvailableListings(demoState), [demoState.apartments]);
+  const [filters, setFilters] = useState<Filters>(() => normalizeFilters(readFiltersFromUrl(), availableListings));
   const [requestMessage, setRequestMessage] = useState('');
   const account = activeDemoAccount(demoState);
-  const landlordApartments = demoState.apartments.filter((apartment) => apartment.occupantId === null);
-  const availableListings = [...listings, ...landlordApartments.map(demoApartmentListing)];
 
   useEffect(() => {
-    const handlePopState = () => setFilters(readFiltersFromUrl());
+    const handlePopState = () => setFilters(normalizeFilters(readFiltersFromUrl(), availableListings));
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [availableListings]);
+
+  useEffect(() => updateUrl(filters), [filters]);
 
   const filteredListings = useMemo(() => {
     const searchTerm = filters.search.trim().toLowerCase();
@@ -427,12 +576,10 @@ function ListingsPage() {
     if (filters.sort === 'price-low') return results.sort((a, b) => a.rent - b.rent);
     if (filters.sort === 'price-high') return results.sort((a, b) => b.rent - a.rent);
     return results.sort((a, b) => b.relevance - a.relevance);
-  }, [filters, demoState.apartments]);
+  }, [filters, availableListings]);
 
   const setFilter = (key: keyof Filters, value: string) => {
-    const next = { ...filters, [key]: value };
-    setFilters(next);
-    updateUrl(next);
+    setFilters(normalizeFilters({ ...filters, [key]: value }, availableListings));
   };
 
   const clearFilters = () => {
@@ -460,14 +607,14 @@ function ListingsPage() {
               <span>State</span>
               <select value={filters.state} onChange={(event) => setFilter('state', event.target.value)}>
                 <option value="">All states</option>
-                {[...new Set([...supportedStates, ...availableListings.map((listing) => listing.state)])].map((state) => <option key={state} value={state}>{state}</option>)}
+                {getAvailableStates(availableListings).map((state) => <option key={state} value={state}>{state}</option>)}
               </select>
             </label>
             <label className="filter-field">
               <span>Location</span>
-              <select value={filters.location} onChange={(event) => setFilter('location', event.target.value)}>
-                <option value="">All locations</option>
-                {[...new Set([...locations, ...landlordApartments.map((apartment) => apartment.location)])].map((location) => <option key={location} value={location}>{location}</option>)}
+              <select value={filters.location} disabled={!filters.state} onChange={(event) => setFilter('location', event.target.value)}>
+                <option value="">{filters.state ? 'All locations' : 'Select a state first'}</option>
+                {getLocationsForState(availableListings, filters.state).map((location) => <option key={location} value={location}>{location}</option>)}
               </select>
             </label>
             <label className="filter-field">
