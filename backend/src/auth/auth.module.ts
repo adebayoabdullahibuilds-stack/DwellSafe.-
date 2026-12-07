@@ -1,12 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
-import { AuthSessionGuard } from './auth-session.guard';
-import { RolesGuard } from './roles.guard';
+import { ResourceAuthorizationService } from './resource-authorization.service';
 
 @Module({
   controllers: [AuthController],
-  providers: [AuthService, AuthSessionGuard, RolesGuard],
-  exports: [AuthSessionGuard, RolesGuard],
+  providers: [AuthService, ResourceAuthorizationService],
+  exports: [ResourceAuthorizationService],
 })
 export class AuthModule {}

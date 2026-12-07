@@ -6,16 +6,15 @@ import {
   Post,
   Req,
   Res,
-  UseGuards,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import type { AuthSession } from './auth.service';
-import { AuthSessionGuard } from './auth-session.guard';
 import { LoginDto, RegisterDto } from './auth.dto';
 import type { AuthenticatedRequest } from './auth.types';
+import { Public } from './public.decorator';
 
 const sessionCookieName = 'dwellsafe_session';
 
@@ -37,6 +36,7 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @Public()
   async register(
     @Body() input: RegisterDto,
     @Res({ passthrough: true }) response: Response,
@@ -47,6 +47,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @Public()
   @HttpCode(200)
   async login(
     @Body() input: LoginDto,
@@ -59,7 +60,6 @@ export class AuthController {
 
   @Post('logout')
   @HttpCode(204)
-  @UseGuards(AuthSessionGuard)
   async logout(
     @Req() request: AuthenticatedRequest,
     @Res({ passthrough: true }) response: Response,
@@ -75,7 +75,6 @@ export class AuthController {
   }
 
   @Get('me')
-  @UseGuards(AuthSessionGuard)
   getCurrentUser(@Req() request: AuthenticatedRequest) {
     return { user: request.auth };
   }

@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-<<<<<<< HEAD
-=======
 import { flushSync } from 'react-dom';
->>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
 import { listings, supportedStates, type PropertyListing } from './data/listings';
 import {
   activeDemoAccount,
@@ -15,12 +12,17 @@ import {
 } from './data/demoStore';
 import { DashboardPage } from './components/Dashboard';
 import { DemoImage } from './components/DemoImage';
-import { BrandLink } from './components/Brand';
-import { ThemeProvider, ThemeToggle } from './components/Theme';
+import { SiteFooter, SiteHeader } from './components/SiteShell';
+import { ThemeProvider } from './components/Theme';
 import {
   AuthPage,
   type AuthRoute,
 } from './components/AuthPages';
+import {
+  ShortletDetailPage,
+  ShortletsLandingPage,
+  ShortletsSearchPage,
+} from './components/shortlets/ShortletPages';
 import {
   AgentAttribution,
   LandlordConfirmation,
@@ -30,7 +32,6 @@ import {
 import { motionConfig, useMotionReveal, useScrollProgress } from './motion';
 import {
   PWAExperienceProvider,
-  PWAInstallButton,
   PWAExperienceNotifications,
 } from './components/PWAExperience';
 
@@ -156,78 +157,6 @@ function landlordConfirmationLabel(verification: DemoListingVerification | null 
 
 function landlordConfirmationClass(verification: DemoListingVerification | null | undefined) {
   return verification?.status ? `verification-state is-${verification.status}` : 'verification-state is-none';
-}
-
-function Header() {
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  return (
-    <header className="site-header">
-      <div className="header-inner">
-        <BrandLink />
-        <button
-          className="mobile-menu-button"
-          type="button"
-          aria-expanded={menuOpen}
-          aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          <span />
-          <span />
-          <span />
-        </button>
-        <nav className={`main-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
-          <a href="/properties" onClick={() => setMenuOpen(false)}>Discover properties</a>
-          <a href="/#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
-          <a href="/#for-landlords" onClick={() => setMenuOpen(false)}>For landlords</a>
-          <a href="/#for-agents" onClick={() => setMenuOpen(false)}>For agents</a>
-          <div className="mobile-nav-actions">
-            <ThemeToggle />
-            <PWAInstallButton className="button button-outline pwa-mobile-install" />
-            <a className="button button-outline" href="/login">Sign in</a>
-            <a className="button button-primary" href="/register">Get started</a>
-          </div>
-        </nav>
-        <div className="header-actions">
-          <ThemeToggle />
-          <PWAInstallButton className="button button-outline pwa-header-install" />
-          <a className="sign-in-link" href="/login">Sign in</a>
-          <a className="button button-primary header-cta" href="/register">Get started</a>
-        </div>
-      </div>
-    </header>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="site-footer">
-      <div className="footer-inner">
-        <div className="footer-brand">
-          <BrandLink />
-          <p>Clearer property information for renters, landlords, and agents across Nigeria.</p>
-        </div>
-        <div className="footer-links-group">
-          <strong>Explore</strong>
-          <a href="/properties">Discover properties</a>
-          <a href="/#how-it-works">How it works</a>
-        </div>
-        <div className="footer-links-group">
-          <strong>For professionals</strong>
-          <a href="/register/landlord">Landlords</a>
-          <a href="/register/agent">Agents</a>
-          <a href="/login">Sign in</a>
-        </div>
-        <div className="footer-links-group">
-          <strong>Support</strong>
-          <a href="mailto:support@dwellsafe.ng">Contact support</a>
-          <a href="/privacy">Privacy</a>
-          <a href="/terms">Terms</a>
-        </div>
-        <p className="footer-note">© {new Date().getFullYear()} DwellSafe. Verification is a helpful check, not a guarantee of a risk-free transaction.</p>
-      </div>
-    </footer>
-  );
 }
 
 function DemoBadge() {
@@ -522,16 +451,13 @@ function SearchForm({ propertyListings }: { propertyListings: PropertyListing[] 
 
 function HomePage() {
   const featured = listings.slice(0, 3);
-<<<<<<< HEAD
   const searchableListings = useMemo(() => getAvailableListings(readDemoState()), []);
-=======
   const timelineRef = useRef<HTMLDivElement>(null);
   useScrollProgress(timelineRef);
->>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
 
   return (
     <>
-      <Header />
+      <SiteHeader />
       <main>
         <section className="hero-section">
           <div className="hero-content">
@@ -649,7 +575,7 @@ function HomePage() {
           </div>
         </section>
       </main>
-      <Footer />
+      <SiteFooter />
     </>
   );
 }
@@ -663,11 +589,9 @@ function ListingsPage() {
   const account = activeDemoAccount(demoState);
 
   useEffect(() => {
-<<<<<<< HEAD
-    const handlePopState = () => setFilters(normalizeFilters(readFiltersFromUrl(), availableListings));
-=======
-    const handlePopState = () => updateWithViewTransition(() => setFilters(readFiltersFromUrl()));
->>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
+    const handlePopState = () => updateWithViewTransition(() => {
+      setFilters(normalizeFilters(readFiltersFromUrl(), availableListings));
+    });
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [availableListings]);
@@ -692,15 +616,11 @@ function ListingsPage() {
   }, [filters, availableListings]);
 
   const setFilter = (key: keyof Filters, value: string) => {
-<<<<<<< HEAD
-    setFilters(normalizeFilters({ ...filters, [key]: value }, availableListings));
-=======
-    const next = { ...filters, [key]: value };
+    const next = normalizeFilters({ ...filters, [key]: value }, availableListings);
     updateWithViewTransition(() => {
       setFilters(next);
       updateUrl(next);
     });
->>>>>>> 14d74a7ed193d1365749a8b4505488ddd8d1e133
   };
 
   const clearFilters = () => {
@@ -712,7 +632,7 @@ function ListingsPage() {
 
   return (
     <>
-      <Header />
+      <SiteHeader />
       <main className="listings-page section-wrap">
         <div className="listings-heading">
         <div><p className="eyebrow">Find your next place</p><h1>Homes for rent in Nigeria</h1><p>Browse demo rentals by category, location, and budget.</p></div>
@@ -814,7 +734,7 @@ function ListingsPage() {
           </section>
         </div>
       </main>
-      <Footer />
+      <SiteFooter />
     </>
   );
 }
@@ -846,7 +766,7 @@ function PropertyDetailPage({
   return (
     <>
       <PropertyMetadata listing={listing} />
-      <Header />
+      <SiteHeader />
       <main className="detail-page section-wrap">
         <a className="back-link" href="/properties">← Back to homes</a>
         <div className="detail-image-wrap" ref={imageRef}>
@@ -880,19 +800,21 @@ function PropertyDetailPage({
         <strong>{formatNaira(listing.rent)} <span>/ year</span></strong>
         <PropertyActions listing={listing} agent={agent} verification={verification} />
       </aside>
-      <Footer />
+      <SiteFooter />
     </>
   );
 }
 
 function NotFoundPage() {
-  return <><Header /><main className="not-found section-wrap"><p className="eyebrow">Page not found</p><h1>We couldn't find that page.</h1><a className="button button-primary" href="/">Back to DwellSafe</a></main><Footer /></>;
+  return <><SiteHeader /><main className="not-found section-wrap"><p className="eyebrow">Page not found</p><h1>We couldn't find that page.</h1><a className="button button-primary" href="/">Back to DwellSafe</a></main><SiteFooter /></>;
 }
 
 function AppContent() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return <HomePage />;
   if (path === '/properties') return <ListingsPage />;
+  if (path === '/shortlets') return <ShortletsLandingPage />;
+  if (path === '/shortlets/explore' || path === '/shortlets/search') return <ShortletsSearchPage />;
   if (path === '/login' || path === '/signin') return <AuthPage route="login" />;
   if (path === '/register') return <AuthPage route="choose-role" />;
   if (path === '/register/landlord') return <AuthPage route="register-landlord" />;
@@ -904,6 +826,8 @@ function AppContent() {
   if (path === '/terms') return <AuthPage route="terms" />;
   if (path === '/landlord/dashboard') return <DashboardPage role="landlord" />;
   if (path === '/agent/dashboard') return <DashboardPage role="agent" />;
+  const shortletDetailMatch = path.match(/^\/shortlets\/([^/]+)$/);
+  if (shortletDetailMatch) return <ShortletDetailPage id={shortletDetailMatch[1]} />;
   const detailMatch = path.match(/^\/properties\/([^/]+)$/);
   if (detailMatch) {
     const demoState = readDemoState();

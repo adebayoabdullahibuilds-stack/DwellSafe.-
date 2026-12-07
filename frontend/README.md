@@ -7,6 +7,9 @@ This frontend provides a responsive marketplace interface for property discovery
 - `/` — homepage with a search form, popular locations, featured sample homes, and an explanation of verification.
 - `/properties` — searchable and filterable sample listings. Search values are read from URL query parameters such as `location`, `type`, `minRent`, and `maxRent`.
 - `/properties/:id` — shareable property detail links.
+- `/shortlets` — Shortlets discovery landing page with sample stays, destination shortcuts, and location/date/guest search.
+- `/shortlets/search` — shortlet-specific results, filters, sorting, and shareable query parameters for location, dates, guests, nightly price, property type, and amenities.
+- `/shortlets/:id` — shortlet detail page with an accessible image gallery, sample host disclosure, amenities, house rules, nightly pricing, and a clearly disabled future-booking panel.
 - `/register` — choose a tenant or landlord account type.
 - `/register/tenant`, `/register/landlord`, and `/register/agent` — role-specific demo registration forms.
 - `/login` and `/forgot-password` — authentication UI states.
@@ -15,6 +18,8 @@ This frontend provides a responsive marketplace interface for property discovery
 - `/agent/dashboard` — agent dashboard placeholder.
 
 The listings in `src/data/listings.ts` are fictional demonstration data. They are labelled as demo listings and pending verification; none are represented as genuinely verified or available properties.
+
+Shortlets use a separate typed model in `src/data/shortlets.ts`, fictional fixtures in `src/data/shortletsDemo.ts`, and a replaceable read boundary in `src/data/shortletsRepository.ts`. No Shortlets API currently exists. Shortlet nightly prices are not Rental annual rents; all Shortlets data is labelled as demonstration content, host verification and availability are not claimed, and search dates do not check inventory. No booking or payment action is implemented.
 
 ## Motion and transitions
 

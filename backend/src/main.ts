@@ -42,7 +42,7 @@ async function bootstrap() {
       }
       callback(null, false);
     },
-    methods: ['GET', 'HEAD', 'OPTIONS', 'POST'],
+    methods: ['GET', 'HEAD', 'OPTIONS', 'POST', 'PATCH', 'PUT', 'DELETE'],
     credentials: true,
   };
   app.enableCors(corsOptions);

@@ -1,5 +1,9 @@
 # Product Requirements
 
+## Shortlets
+
+- [DwellSafe Shortlets PRD](./shortlets-prd.md) — proposed requirements for short-term accommodation within the existing DwellSafe platform.
+
 ## Problem
 
 Property seekers in Nigeria face uncertainty around listing legitimacy, ownership, and agent authority. DwellSafe addresses this through verification-led marketplace workflows.

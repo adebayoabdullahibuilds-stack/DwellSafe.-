@@ -46,6 +46,14 @@ enum AgentAuthorizationStatus {
   REVOKED
 }
 
+enum PropertyAgentPermission {
+  READ
+  UPDATE
+  DELETE
+  CREATE_LISTING
+  MANAGE_LISTING
+}
+
 enum RentalTransactionStatus {
   DRAFT
   ACTIVE
@@ -191,7 +199,7 @@ model PropertyListing {
   title               String                       @db.VarChar(200)
   location            String                       @db.VarChar(200)
   annualRent          Decimal                      @db.Decimal(14, 2)
-  landlordId          String?                      @db.Uuid
+  landlordId          String                       @db.Uuid
   bedrooms            Int                          @default(0)
   bathrooms           Int                          @default(0)
   isAvailable         Boolean                      @default(true)
@@ -199,7 +207,7 @@ model PropertyListing {
   updatedAt           DateTime                     @updatedAt @db.Timestamp(3)
   verification        Verification?
   images              PropertyImage[]
-  landlord            User?                        @relation("PropertyLandlord", fields: [landlordId], references: [id], onDelete: Restrict)
+  landlord            User                         @relation("PropertyLandlord", fields: [landlordId], references: [id], onDelete: Restrict)
   agentAuthorizations PropertyAgentAuthorization[]
   rentalTransactions  RentalTransaction[]
 
@@ -237,18 +245,20 @@ model Verification {
 }
 
 model PropertyAgentAuthorization {
-  id                 String                   @id @default(uuid()) @db.Uuid
-  propertyId         String                   @db.Uuid
-  agentUserId        String                   @db.Uuid
-  authorizedByUserId String?                  @db.Uuid
+  id                 String                    @id @default(uuid()) @db.Uuid
+  propertyId         String                    @db.Uuid
+  agentUserId        String                    @db.Uuid
+  authorizedByUserId String?                   @db.Uuid
   role               AgentAuthorizationRole
-  status             AgentAuthorizationStatus @default(PENDING)
-  createdAt          DateTime                 @default(now()) @db.Timestamp(3)
-  updatedAt          DateTime                 @updatedAt @db.Timestamp(3)
-  property           PropertyListing          @relation(fields: [propertyId], references: [id], onDelete: Restrict)
-  agent              User                     @relation("AgentAuthorizationAgent", fields: [agentUserId], references: [id], onDelete: Restrict)
-  authorizedBy       User?                    @relation("AgentAuthorizationGrantor", fields: [authorizedByUserId], references: [id], onDelete: SetNull)
+  status             AgentAuthorizationStatus  @default(PENDING)
+  permissions        PropertyAgentPermission[] @default([])
+  createdAt          DateTime                  @default(now()) @db.Timestamp(3)
+  updatedAt          DateTime                  @updatedAt @db.Timestamp(3)
+  property           PropertyListing           @relation(fields: [propertyId], references: [id], onDelete: Restrict)
+  agent              User                      @relation("AgentAuthorizationAgent", fields: [agentUserId], references: [id], onDelete: Restrict)
+  authorizedBy       User?                     @relation("AgentAuthorizationGrantor", fields: [authorizedByUserId], references: [id], onDelete: SetNull)
 
+  @@unique([propertyId, agentUserId])
   @@index([propertyId, agentUserId, status])
   @@index([agentUserId, status])
 }

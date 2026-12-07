@@ -1,9 +1,11 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Public } from '../auth/public.decorator';
 import { VerificationService } from './verification.service';
 
 @ApiTags('verification')
 @Controller('verification-status')
+@Public()
 export class VerificationController {
   constructor(private readonly verificationService: VerificationService) {}
 

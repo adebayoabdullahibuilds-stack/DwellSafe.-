@@ -13,6 +13,8 @@ Production authentication, server-backed marketplace workflows, verification rev
 
 ## Documentation
 
+- [Shortlets Phase 0 repository audit](./shortlets-phase-0-report.md)
+- [Phase 1.2 property authorization report](./phase-1-2-property-authorization-report.md)
 - [Project status](./PROJECT-STATUS.md)
 - [Backend architecture](./BACKEND_ARCHITECTURE.md)
 - [Database schema](./DATABASE_SCHEMA.md)

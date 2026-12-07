@@ -1,19 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { BrandLink } from './Brand';
-import { ThemeToggle } from './Theme';
+import { SiteHeader } from './SiteShell';
 
 export type RegistrationRole = 'tenant' | 'landlord' | 'agent';
 
 export function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="auth-page">
-      <header className="auth-header">
-        <BrandLink />
-        <div className="auth-header-actions">
-          <ThemeToggle />
-          <a href="/properties">Explore properties <span aria-hidden="true">→</span></a>
-        </div>
-      </header>
+      <SiteHeader />
       {children}
       <footer className="auth-footer">
         <p>Creating an account does not verify a person or property.</p>

@@ -2,13 +2,17 @@
 
 ## Architecture
 
-DwellSafe follows a separated frontend/backend architecture with a clear API boundary and a persisting data layer.
+DwellSafe follows a separated frontend/backend architecture with a clear API boundary and a persistent relational data layer.
 
 ## Stack choices
 
 - Frontend: React + TypeScript + Vite
-- Backend: Node.js + Express + TypeScript
-- Data layer: relational or document-based persistence per implementation decision
+- Backend: Node.js + NestJS + TypeScript (Express adapter)
+- Data layer: PostgreSQL + Prisma
+
+## Architecture extensions
+
+- [Shortlets technical architecture](./shortlets-technical-architecture.md) — proposed shared property and experience-specific offer model, routes, authorization, migration, PWA, and security considerations.
 
 ## Functional domains
 

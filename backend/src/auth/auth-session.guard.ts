@@ -1,7 +1,9 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { createHash } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest } from './auth.types';
+import { IS_PUBLIC } from './public.decorator';
 
 const sessionCookieName = 'dwellsafe_session';
 
@@ -14,9 +16,18 @@ function readSessionCookie(cookieHeader?: string) {
 
 @Injectable()
 export class AuthSessionGuard implements CanActivate {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly reflector: Reflector,
+  ) {}
 
   async canActivate(context: ExecutionContext) {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (isPublic) return true;
+
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = readSessionCookie(request.headers.cookie);
     if (!token) throw new UnauthorizedException('Authentication is required.');

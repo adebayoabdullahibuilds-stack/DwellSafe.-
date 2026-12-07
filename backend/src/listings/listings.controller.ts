@@ -1,9 +1,11 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Public } from '../auth/public.decorator';
 import { ListingsService } from './listings.service';
 
 @ApiTags('listings')
 @Controller('listings')
+@Public()
 export class ListingsController {
   constructor(private readonly listingsService: ListingsService) {}
 
