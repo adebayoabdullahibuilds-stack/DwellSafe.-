@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { IconMoon, IconSun } from './Icons';
 
 type Theme = 'light' | 'dark';
 
@@ -35,11 +36,24 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   );
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ variant = 'pill' }: { variant?: 'pill' | 'icon' }) {
   const context = useContext(ThemeContext);
   if (!context) throw new Error('ThemeToggle must be used within ThemeProvider.');
 
   const isDark = context.theme === 'dark';
+  if (variant === 'icon') {
+    return (
+      <button
+        className="ds-icon-btn"
+        type="button"
+        aria-pressed={isDark}
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        onClick={context.toggleTheme}
+      >
+        {isDark ? <IconSun size={20} /> : <IconMoon size={20} />}
+      </button>
+    );
+  }
   return (
     <button
       className="theme-toggle"
