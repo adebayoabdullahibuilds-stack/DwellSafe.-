@@ -58,6 +58,11 @@
 
 /* Shared Shell: Header, Footer, Buttons, Inputs */
 
+.ds-home-shell [hidden],
+.ds-onboarding-shell [hidden] {
+  display: none !important;
+}
+
 .ds-home-shell,
 .ds-onboarding-shell {
   min-height: 100vh;
@@ -440,8 +445,14 @@
   box-shadow: 0 1px 2px rgba(13, 27, 42, 0.08);
 }
 
+:root[data-theme="dark"] .ds-tablist {
+  background: var(--ds-redesign-surface-lowest);
+}
+
 :root[data-theme="dark"] .ds-tab[aria-selected="true"] {
-  background: var(--ds-redesign-surface-low);
+  background: var(--ds-redesign-surface-high);
+  color: var(--ds-redesign-accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 0 0 1px var(--ds-redesign-outline);
 }
 
 .ds-search-form {
